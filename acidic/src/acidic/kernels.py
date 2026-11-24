@@ -7,6 +7,7 @@ with an analytical ACF, PSD and MSD.
 """
 
 import functools
+import inspect
 from collections.abc import Callable
 from types import ModuleType
 
@@ -78,9 +79,7 @@ def _as_ml(ml: ModuleType, *values: float) -> tuple | float:
     return values[0] if len(values) == 1 else values
 
 
-def _mp_elementwise[T: "BaseTerm"](
-    method: Callable[[T, NDArray[float], ModuleType], NDArray[float]],
-) -> Callable[[T, NDArray[float], ModuleType], NDArray[float]]:
+def _mp_elementwise[**P, R](method: Callable[P, R]) -> Callable[P, R]:
     """Decorator for the ``compute_*`` methods, to support arrays when ``ml`` is ``mpmath``.
 
     The elementary functions of mpmath only accept a single number.
@@ -93,9 +92,18 @@ def _mp_elementwise[T: "BaseTerm"](
 
     When ``ml`` is ``numpy``, the method is called unchanged.
     """
+    signature = inspect.signature(method)
+    if len(signature.parameters) != 3:
+        raise TypeError(
+            f"{method.__name__} must have exactly three parameters: "
+            "self, the time lags or frequencies, and ml."
+        )
 
     @functools.wraps(method)
-    def wrapper(self: T, values: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        self, values, ml = bound.arguments.values()
         if ml is not mp:
             return method(self, values, ml)
         if np.ndim(values) == 0:
