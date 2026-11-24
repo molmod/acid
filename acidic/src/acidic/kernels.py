@@ -8,6 +8,7 @@ with an analytical ACF, PSD and MSD.
 
 import functools
 from collections.abc import Callable
+from types import ModuleType
 
 import attrs
 import mpmath as mp
@@ -49,6 +50,58 @@ def strict_fp[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         with np.errstate(over="raise", under="ignore", divide="raise", invalid="raise"):
             return func(*args, **kwargs)
+
+    return wrapper
+
+
+def _as_ml(ml: ModuleType, *values: float) -> tuple | float:
+    """Convert parameters to the number type of the math library.
+
+    Without this conversion, operations between parameters are evaluated in double precision,
+    even when ``ml`` is ``mpmath``.
+
+    Parameters
+    ----------
+    ml
+        The math library, ``numpy`` or ``mpmath``.
+    values
+        The parameters to convert.
+
+    Returns
+    -------
+    converted
+        The parameters as ``mpmath`` numbers if ``ml`` is ``mpmath``, otherwise unchanged.
+        A single parameter is returned as a single value instead of a tuple.
+    """
+    if ml is mp:
+        values = tuple(mp.mpf(value) for value in values)
+    return values[0] if len(values) == 1 else values
+
+
+def _mp_elementwise[T: "BaseTerm"](
+    method: Callable[[T, NDArray[float], ModuleType], NDArray[float]],
+) -> Callable[[T, NDArray[float], ModuleType], NDArray[float]]:
+    """Decorator for the ``compute_*`` methods, to support arrays when ``ml`` is ``mpmath``.
+
+    The elementary functions of mpmath only accept a single number.
+    When ``ml`` is ``mpmath``, the decorated method is therefore called once per element,
+    after converting each element to an ``mpmath.mpf``.
+
+    - A single number gives a single ``mpmath`` number.
+    - Any array-like input (list, float array or object array) gives a NumPy object array
+      of ``mpmath`` numbers with the same shape.
+
+    When ``ml`` is ``numpy``, the method is called unchanged.
+    """
+
+    @functools.wraps(method)
+    def wrapper(self: T, values: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        if ml is not mp:
+            return method(self, values, ml)
+        if np.ndim(values) == 0:
+            return method(self, mp.mpf(values), ml)
+        evaluate = np.frompyfunc(lambda value: method(self, mp.mpf(value), ml), 1, 1)
+        return evaluate(np.asarray(values, dtype=object))
 
     return wrapper
 
@@ -176,7 +229,7 @@ class BaseTerm:
         """A LaTeX equation describing the term."""
         raise NotImplementedError
 
-    def compute_acf(self, times: NDArray[float], ml=np) -> NDArray[float]:
+    def compute_acf(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
         r"""Compute the analytical autocorrelation function (ACF) of the continuous-time process.
 
         Parameters
@@ -194,7 +247,7 @@ class BaseTerm:
         """
         raise NotImplementedError
 
-    def compute_psd(self, freqs: NDArray[float], ml=np) -> NDArray[float]:
+    def compute_psd(self, freqs: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
         r"""Compute the analytical power spectral density (PSD) of the continuous-time process.
 
         Parameters
@@ -212,7 +265,7 @@ class BaseTerm:
         """
         raise NotImplementedError
 
-    def compute_msd(self, times: NDArray[float], ml=np) -> NDArray[float]:
+    def compute_msd(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
         r"""Compute the analytical mean-squared displacement (MSD)
         of the time-integrated continuous-time process.
 
@@ -277,34 +330,35 @@ class PowTerm(BaseTerm):
     def latex(self) -> str:
         return rf"\operatorname{{P}}({self.a0}, {self.alpha}, {self.theta})"
 
-    def compute_acf(self, times: NDArray[float], ml=np) -> NDArray[float]:
-        alpha = self.alpha
-        theta = self.theta
-        a0 = self.a0
+    @_mp_elementwise
+    def compute_acf(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, alpha, theta = _as_ml(ml, self.a0, self.alpha, self.theta)
 
         if alpha <= 1 or alpha == 2:
             raise ValueError(f"Invalid {alpha=}")
 
         return a0 * (alpha - 1) / (2 * theta) * (1 + abs(times) / theta) ** (-alpha)
 
-    def compute_psd(self, freqs: NDArray[float], ml=np) -> NDArray[float]:
-        alpha = self.alpha
-        theta = self.theta
-        a0 = self.a0
+    @_mp_elementwise
+    def compute_psd(self, freqs: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, alpha, theta = _as_ml(ml, self.a0, self.alpha, self.theta)
 
         if alpha <= 1 or alpha == 2:
             raise ValueError(f"Invalid {alpha=}")
 
         zs = 1j * 2 * ml.pi * freqs * theta
-        # Compute the real part of exp(z) * E_\alpha(z), required for the analytical PSD
-        # expint is always evaluated with mpmath
+        # Compute the real part of exp(z) * E_\alpha(z), required for the analytical PSD.
+        # E_\alpha is only available in mpmath, which evaluates one value at a time.
+        # With mpmath, _mp_elementwise passes a single frequency.
+        # With NumPy, the array is evaluated element by element and rounded to double precision.
+        if ml is mp:
+            return a0 * (alpha - 1) * (mp.exp(zs) * mp.expint(alpha, zs)).real
         real_parts_psd = np.array([float((mp.exp(z) * mp.expint(alpha, z)).real) for z in zs])
         return a0 * (alpha - 1) * real_parts_psd
 
-    def compute_msd(self, times: NDArray[float], ml=np) -> NDArray[float]:
-        alpha = self.alpha
-        theta = self.theta
-        a0 = self.a0
+    @_mp_elementwise
+    def compute_msd(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, alpha, theta = _as_ml(ml, self.a0, self.alpha, self.theta)
 
         if alpha <= 1 or alpha == 2:
             raise ValueError(f"Invalid {alpha=}")
@@ -362,10 +416,9 @@ class SHOTerm(BaseTerm):
     def latex(self) -> str:
         return rf"\operatorname{{S}}({self.a0}, {self.f0}, {self.q})"
 
-    def compute_acf(self, times: NDArray[float], ml=np) -> NDArray[float]:
-        a0 = self.a0
-        f0 = self.f0
-        q = self.q
+    @_mp_elementwise
+    def compute_acf(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, f0, q = _as_ml(ml, self.a0, self.f0, self.q)
         eta = ml.sqrt(abs(1 / (4 * q**2) - 1))
         ft = 2 * ml.pi * f0 * abs(times)
 
@@ -389,15 +442,14 @@ class SHOTerm(BaseTerm):
 
         return acf
 
-    def compute_psd(self, freqs: NDArray[float], ml=np) -> NDArray[float]:
-        return (
-            self.a0 * self.f0**4 / ((freqs**2 - self.f0**2) ** 2 + (freqs * self.f0 / self.q) ** 2)
-        )
+    @_mp_elementwise
+    def compute_psd(self, freqs: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, f0, q = _as_ml(ml, self.a0, self.f0, self.q)
+        return a0 * f0**4 / ((freqs**2 - f0**2) ** 2 + (freqs * f0 / q) ** 2)
 
-    def compute_msd(self, times: NDArray[float], ml=np) -> NDArray[float]:
-        a0 = self.a0
-        f0 = self.f0
-        q = self.q
+    @_mp_elementwise
+    def compute_msd(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, f0, q = _as_ml(ml, self.a0, self.f0, self.q)
         eta = ml.sqrt(abs(1 / (4 * q**2) - 1))
         ft = 2 * ml.pi * f0 * abs(times)
         prefactor = a0 / (2 * ml.pi * f0 * q)
@@ -414,7 +466,7 @@ class SHOTerm(BaseTerm):
         elif q >= 0.5:
             msd = prefactor * ml.exp(-ft / (2 * q))
             if q == 0.5:
-                msd *= 1 + 2 / 3 * ml.pi * f0 * abs(times)
+                msd *= 1 + 2 * ml.pi * f0 * abs(times) / 3
                 msd *= 1 - q**2
             else:
                 scarg = eta * ft
@@ -465,14 +517,20 @@ class ExpTerm(BaseTerm):
     def latex(self) -> str:
         return rf"\operatorname{{E}}({self.a0}, {self.tau})"
 
-    def compute_acf(self, times: NDArray[float], ml=np) -> NDArray[float]:
-        return 0.5 * self.a0 / self.tau * ml.exp(-abs(times / self.tau))
+    @_mp_elementwise
+    def compute_acf(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, tau = _as_ml(ml, self.a0, self.tau)
+        return 0.5 * a0 / tau * ml.exp(-abs(times / tau))
 
-    def compute_psd(self, freqs: NDArray[float], ml=np) -> NDArray[float]:
-        return self.a0 / (1 + (2 * ml.pi * self.tau * freqs) ** 2)
+    @_mp_elementwise
+    def compute_psd(self, freqs: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, tau = _as_ml(ml, self.a0, self.tau)
+        return a0 / (1 + (2 * ml.pi * tau * freqs) ** 2)
 
-    def compute_msd(self, times: NDArray[float], ml=np) -> NDArray[float]:
-        return self.a0 * (times + self.tau * (ml.exp(-abs(times) / self.tau) - 1))
+    @_mp_elementwise
+    def compute_msd(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0, tau = _as_ml(ml, self.a0, self.tau)
+        return a0 * (times + tau * (ml.exp(-abs(times) / tau) - 1))
 
     def sample(self, nseq: int, nstep: int, rng: np.random.Generator) -> NDArray[float]:
         var = self.a0 / (2 * self.tau)
@@ -496,16 +554,24 @@ class WhiteTerm(BaseTerm):
     def latex(self) -> str:
         return rf"\operatorname{{W}}({self.a0})"
 
-    def compute_acf(self, times: NDArray[float], ml=np) -> NDArray[float]:
-        acf = np.zeros_like(times)
-        acf[0] = self.a0
-        return acf
+    @_mp_elementwise
+    def compute_acf(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0 = _as_ml(ml, self.a0)
+        if ml is mp:
+            return a0 if times == 0 else mp.mpf(0)
+        return np.where(times == 0, a0, 0.0)
 
-    def compute_psd(self, freqs: NDArray[float], ml=np) -> NDArray[float]:
-        return np.full_like(freqs, self.a0)
+    @_mp_elementwise
+    def compute_psd(self, freqs: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0 = _as_ml(ml, self.a0)
+        if ml is mp:
+            return a0
+        return np.full_like(freqs, a0, dtype=float)
 
-    def compute_msd(self, times: NDArray[float], ml=np) -> NDArray[float]:
-        return self.a0 * times
+    @_mp_elementwise
+    def compute_msd(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
+        a0 = _as_ml(ml, self.a0)
+        return a0 * times
 
     def sample(self, nseq: int, nstep: int, rng: np.random.Generator) -> NDArray[float]:
         return rng.normal(loc=0.0, scale=np.sqrt(self.a0), size=(nseq, nstep))
