@@ -358,11 +358,13 @@ class PowTerm(BaseTerm):
         # Compute the real part of exp(z) * E_\alpha(z), required for the analytical PSD.
         # E_\alpha is only available in mpmath, which evaluates one value at a time.
         # With mpmath, _mp_elementwise passes a single frequency.
-        # With NumPy, the array is evaluated element by element and rounded to double precision.
+        # With NumPy, each element is evaluated separately and rounded to double precision.
         if ml is mp:
             return a0 * (alpha - 1) * (mp.exp(zs) * mp.expint(alpha, zs)).real
-        real_parts_psd = np.array([float((mp.exp(z) * mp.expint(alpha, z)).real) for z in zs])
-        return a0 * (alpha - 1) * real_parts_psd
+        real_part = np.vectorize(
+            lambda z: float((mp.exp(z) * mp.expint(alpha, z)).real), otypes=[float]
+        )
+        return a0 * (alpha - 1) * real_part(zs)
 
     @_mp_elementwise
     def compute_msd(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
