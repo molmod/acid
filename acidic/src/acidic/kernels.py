@@ -1,5 +1,10 @@
 # SPDX-FileCopyrightText: 2026 ACID Contributors <https://doi.org/10.5281/zenodo.15722902>
 # SPDX-License-Identifier: CC-BY-SA-4.0 OR LGPL-3.0-or-later
+"""Covariance kernels as sums of independent base-model terms.
+
+Each base model is a stationary stochastic process in continuous time
+with an analytical ACF, PSD and MSD.
+"""
 
 import functools
 from collections.abc import Callable
@@ -32,11 +37,11 @@ ACINT_REF = 1.0
 def strict_fp[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     """Decorator for functions that should raise instead of warn on floating point issues.
 
-    The default of NumPy is to warn instead of raise for `over`, `divide` and `invalid`,
+    The default of NumPy is to warn instead of raise for ``over``, ``divide`` and ``invalid``,
     which are too easily missed in data generation jobs running on a headless compute node.
     Underflow is deliberately ignored.
 
-    A new `np.errstate` is created for each call,
+    A new ``np.errstate`` is created for each call,
     so decorated functions can be nested, recursive or used from multiple threads.
     """
 
@@ -48,28 +53,204 @@ def strict_fp[**P, R](func: Callable[P, R]) -> Callable[P, R]:
     return wrapper
 
 
+def _solve_lyapunov_mp(theta: mp.matrix, b: mp.matrix) -> mp.matrix:
+    r"""Solve the Lyapunov equation in extended precision.
+
+    The equation is :math:`\Theta M_\infty + M_\infty \Theta^\dagger = -2B`.
+    All arithmetic uses the working precision of mpmath set by the caller.
+
+    Parameters
+    ----------
+    theta
+        The matrix :math:`\Theta`.
+    b
+        The strength :math:`B` of the Gaussian fluctuating force.
+
+    Returns
+    -------
+    stat_covar
+        The stationary covariance :math:`M_\infty` of the state.
+    """
+    dim = theta.rows
+    theta_obj = np.array(theta.tolist(), dtype=object)
+    eye_obj = np.array(mp.eye(dim).tolist(), dtype=object)
+    kron_sum = np.kron(theta_obj, eye_obj) + np.kron(eye_obj, theta_obj)
+    rhs = mp.matrix([-2 * b[i, j] for i in range(dim) for j in range(dim)])
+    vec_covar = mp.lu_solve(mp.matrix(kron_sum.tolist()), rhs)
+    return mp.matrix([[vec_covar[i * dim + j] for j in range(dim)] for i in range(dim)])
+
+
+def _block_average_coeffs(
+    theta: NDArray[float], b: NDArray[float], dps: int = 50
+) -> tuple[NDArray[float], NDArray[float], float]:
+    r"""Compute the coefficients that sample a block average between two consecutive states.
+
+    Consider the linear SDE :math:`\dot{X} = \Theta X + F`
+    with :math:`\langle F(t) F(t')^\dagger \rangle = 2B\delta(t - t')`.
+    The block average of the first component over the time step from :math:`n` to :math:`n + 1`,
+    :math:`Z_n = \int_n^{n+1} x\,\mathrm{d}t`,
+    conditioned on the states :math:`X_n` and :math:`X_{n+1}`, is
+
+    .. math::
+
+        Z_n = g^\dagger X_n + k^\dagger \left(X_{n+1} - e^{\Theta} X_n\right) + \eta_n,
+
+    where :math:`\eta_n` is Gaussian noise with mean zero and variance ``block_noise_var``,
+    independent of the states.
+
+    All intermediate results are computed in extended precision
+    and only rounded to double precision at the end,
+    because the closed-form expressions subtract nearly equal terms for slow processes.
+
+    Parameters
+    ----------
+    theta
+        The matrix :math:`\Theta`.
+    b
+        The strength :math:`B` of the Gaussian fluctuating force.
+    dps
+        The number of decimal digits used in the mpmath computations.
+
+    Returns
+    -------
+    g
+        The weights :math:`g` of the state at the start of the time step.
+    k
+        The weights :math:`k` of the state noise.
+    block_noise_var
+        The variance of :math:`\eta_n`.
+    """
+    with mp.workdps(dps):
+        theta_mp = mp.matrix(theta.tolist())
+        b_mp = mp.matrix(b.tolist())
+        two_b = 2 * b_mp
+        dim = theta_mp.rows
+
+        # One-step propagator, stationary covariance and step covariance.
+        stat_covar = _solve_lyapunov_mp(theta_mp, b_mp)
+        matexp = mp.expm(theta_mp)
+        step_covar = stat_covar - matexp @ stat_covar @ matexp.T
+
+        # Integrated propagator theta^{-1} (e^theta - I).
+        theta_inv = mp.inverse(theta_mp)
+        matexp_int = theta_inv @ (matexp - mp.eye(dim))
+
+        # Covariances of the noise of the block average with the state noise and with itself.
+        # Only the first component is averaged, so only the first row of theta^{-1} is needed.
+        theta_inv_row = theta_inv[0, :]
+        covar_zx_row = theta_inv_row @ (step_covar - two_b @ matexp_int.T)
+        covar_zz = (
+            theta_inv_row
+            @ (step_covar - matexp_int @ two_b - two_b @ matexp_int.T + two_b)
+            @ theta_inv_row.T
+        )[0, 0]
+
+        # Split the noise of the block average into a part explained by the state noise,
+        # with weights k, and an independent remainder eta_n.
+        k_col = mp.lu_solve(step_covar, covar_zx_row.T)
+        block_noise_var = covar_zz - (covar_zx_row @ k_col)[0, 0]
+
+        g = np.array([float(matexp_int[0, j]) for j in range(dim)])
+        k = np.array([float(k_col[j]) for j in range(dim)])
+        return g, k, float(block_noise_var)
+
+
 @attrs.define
 class BaseTerm:
+    """Base class for the base-model terms of a covariance kernel.
+
+    The base models are white noise, exponential decay,
+    the stochastic harmonic oscillator and power-law decay.
+    """
+
     a0: float = attrs.field(converter=float)
+    """The amplitude :math:`A_0`, equal to the ACF integral :math:`C(0)`."""
 
     @property
-    def typst(self):
+    def typst(self) -> str:
+        """A Typst equation describing the term."""
         raise NotImplementedError
 
     @property
-    def latex(self):
+    def latex(self) -> str:
+        """A LaTeX equation describing the term."""
         raise NotImplementedError
 
     def compute_acf(self, times: NDArray[float], ml=np) -> NDArray[float]:
+        r"""Compute the analytical autocorrelation function (ACF) of the continuous-time process.
+
+        Parameters
+        ----------
+        times
+            The time lags :math:`\Delta_t`.
+        ml
+            The math library that provides the elementary functions,
+            ``numpy`` (default) or ``mpmath``.
+
+        Returns
+        -------
+        acf
+            The ACF, with the same shape as ``times``.
+        """
         raise NotImplementedError
 
     def compute_psd(self, freqs: NDArray[float], ml=np) -> NDArray[float]:
+        r"""Compute the analytical power spectral density (PSD) of the continuous-time process.
+
+        Parameters
+        ----------
+        freqs
+            The frequencies :math:`f`.
+        ml
+            The math library that provides the elementary functions,
+            ``numpy`` (default) or ``mpmath``.
+
+        Returns
+        -------
+        psd
+            The PSD, with the same shape as ``freqs``.
+        """
         raise NotImplementedError
 
     def compute_msd(self, times: NDArray[float], ml=np) -> NDArray[float]:
+        r"""Compute the analytical mean-squared displacement (MSD)
+        of the time-integrated continuous-time process.
+
+        Parameters
+        ----------
+        times
+            The time lags :math:`\Delta_t`.
+        ml
+            The math library that provides the elementary functions,
+            ``numpy`` (default) or ``mpmath``.
+
+        Returns
+        -------
+        msd
+            The MSD, with the same shape as ``times``.
+        """
         raise NotImplementedError
 
     def sample(self, nseq: int, nstep: int, rng: np.random.Generator) -> NDArray[float]:
+        r"""Sample sequences of block averages of the continuous-time process.
+
+        Each sequence is initialized from the stationary distribution.
+
+        Parameters
+        ----------
+        nseq
+            The number of independent sequences, :math:`M`.
+        nstep
+            The sequence length, :math:`N`.
+        rng
+            The random number generator.
+
+        Returns
+        -------
+        sequences
+            The sampled sequences, shape ``(nseq, nstep)``, with one row per independent sequence.
+            Each element is the block average of the continuous-time process over one time step.
+        """
         raise NotImplementedError
 
 
@@ -89,11 +270,11 @@ class PowTerm(BaseTerm):
         self.weights = weights
 
     @property
-    def typst(self):
+    def typst(self) -> str:
         return f"upright(P)({self.a0}, {self.alpha}, {self.theta})"
 
     @property
-    def latex(self):
+    def latex(self) -> str:
         return rf"\operatorname{{P}}({self.a0}, {self.alpha}, {self.theta})"
 
     def compute_acf(self, times: NDArray[float], ml=np) -> NDArray[float]:
@@ -136,13 +317,13 @@ class PowTerm(BaseTerm):
         alpha = self.alpha
         theta = self.theta
 
-        traj = np.zeros((nseq, nstep))
+        sequences = np.zeros((nseq, nstep))
 
         for tau, weight in zip(self.taus, self.weights, strict=True):
-            traj += np.sqrt(weight) * ExpTerm(self.a0 * (alpha - 1) / (theta) * tau, tau).sample(
-                nseq, nstep, rng
-            )
-        return traj
+            sequences += np.sqrt(weight) * ExpTerm(
+                self.a0 * (alpha - 1) / (theta) * tau, tau
+            ).sample(nseq, nstep, rng)
+        return sequences
 
 
 @attrs.define
@@ -150,8 +331,11 @@ class SHOTerm(BaseTerm):
     f0: float = attrs.field(converter=float)
     q: float = attrs.field(converter=float)
     matexp: NDArray[float] = attrs.field(init=False)
-    covar: NDArray[float] = attrs.field(init=False)
+    step_covar: NDArray[float] = attrs.field(init=False)
     stat_covar: NDArray[float] = attrs.field(init=False)
+    g: NDArray[float] = attrs.field(init=False)
+    k: NDArray[float] = attrs.field(init=False)
+    block_noise_var: float = attrs.field(init=False)
 
     def __attrs_post_init__(self):
         omega0 = 2 * np.pi * self.f0
@@ -165,8 +349,10 @@ class SHOTerm(BaseTerm):
         upper = 2 * np.dot(matexp, np.dot(b, matexp.T))
         lower = 2 * b
 
-        self.covar = sp.linalg.solve_continuous_lyapunov(theta, upper - lower)
+        self.step_covar = sp.linalg.solve_continuous_lyapunov(theta, upper - lower)
         self.stat_covar = sp.linalg.solve_continuous_lyapunov(theta, -lower)
+
+        self.g, self.k, self.block_noise_var = _block_average_coeffs(theta, b)
 
     @property
     def typst(self) -> str:
@@ -242,21 +428,34 @@ class SHOTerm(BaseTerm):
 
     def sample(self, nseq: int, nstep: int, rng: np.random.Generator) -> NDArray[float]:
         noise = rng.multivariate_normal(
-            np.zeros(2), self.covar, size=(nstep, nseq), method="cholesky"
+            np.zeros(2), self.step_covar, size=(nstep, nseq), method="cholesky"
         ).transpose(0, 2, 1)
-        traj = np.zeros((nstep, 2, nseq))
-        traj[0, :, :] = rng.multivariate_normal(
+        states = np.zeros((nstep + 1, 2, nseq))
+        states[0, :, :] = rng.multivariate_normal(
             np.zeros(2), self.stat_covar, size=nseq, method="cholesky"
         ).T
 
-        for istep in range(1, nstep):
-            traj[istep, :, :] = noise[istep, :, :] + self.matexp @ traj[istep - 1, :, :]
-        return traj[:, 0, :].transpose(1, 0)
+        for istep in range(nstep):
+            states[istep + 1, :, :] = noise[istep, :, :] + self.matexp @ states[istep, :, :]
+
+        block_noise = rng.normal(0, np.sqrt(self.block_noise_var), size=(nstep, nseq))
+        sequences = self.g @ states[:-1] + self.k @ noise + block_noise
+        return sequences.transpose(1, 0)
 
 
 @attrs.define
 class ExpTerm(BaseTerm):
     tau: float = attrs.field(converter=float)
+    g: float = attrs.field(init=False)
+    k: float = attrs.field(init=False)
+    block_noise_var: float = attrs.field(init=False)
+
+    def __attrs_post_init__(self):
+        theta = np.array([[-1 / self.tau]])
+        b = np.array([[0.5 * self.a0 / self.tau**2]])
+        g, k, self.block_noise_var = _block_average_coeffs(theta, b)
+        self.g = g[0]
+        self.k = k[0]
 
     @property
     def typst(self) -> str:
@@ -281,8 +480,10 @@ class ExpTerm(BaseTerm):
         prop = np.exp(-1 / self.tau)
         x0 = rng.normal(0, np.sqrt(var), size=nseq)
         zi = (x0 * prop)[:, np.newaxis]  # shape (nseq, 1)
-        result, _ = sp.signal.lfilter([1.0], [1.0, -prop], x=noise, zi=zi)
-        return result
+        states, _ = sp.signal.lfilter([1.0], [1.0, -prop], x=noise, zi=zi)
+        start_states = np.concatenate((x0[:, np.newaxis], states[:, :-1]), axis=1)
+        block_noise = rng.normal(0, np.sqrt(self.block_noise_var), size=(nseq, nstep))
+        return self.g * start_states + self.k * noise + block_noise
 
 
 @attrs.define
@@ -314,25 +515,26 @@ class WhiteTerm(BaseTerm):
 def compute(
     terms: list[BaseTerm], freqs: NDArray[float], times: NDArray[float]
 ) -> tuple[NDArray[float], NDArray[float], NDArray[float]]:
-    """Construct a power spectrum, autocorrelation function and mean-squared displacement.
+    r"""Compute the analytical PSD, ACF and MSD
+    of the continuous-time process defined by a covariance kernel.
 
     Parameters
     ----------
     terms
-        Terms that contribute to the kernel.
+        The base-model terms of the covariance kernel.
     freqs
-        The array of frequencies for which to compute the spectrum.
+        The frequencies :math:`f`.
     times
-        The array of times for which to compute the autocorrelation function.
+        The time lags :math:`\Delta_t`.
 
     Returns
     -------
     psd
-        The power spectrum on the requested grid, with the same shape as ``freqs``.
+        The PSD, with the same shape as ``freqs``.
     acf
-        The autocorrelation function, with the same shape as ``times``.
+        The ACF, with the same shape as ``times``.
     msd
-        The mean-squared displacement, with the same shape as ``times``.
+        The MSD, with the same shape as ``times``.
     """
     acf = 0
     psd = 0
@@ -352,13 +554,12 @@ def compute_t90(
     max_doublings: int = 2,
     doubling_index: int = 0,
 ) -> float:
-    """
-    Compute the settling time-lag of a kernel's analytical ACF integral.
+    """Compute the settling time-lag of a kernel's analytical ACF integral.
 
     Parameters
     ----------
     nonwhite_terms
-        A list of kernel terms, excluding white noise.
+        The base-model terms of the covariance kernel, excluding white noise.
     acf_total
         Target value of the ACF integral, excluding the white noise terms.
     tol
@@ -416,13 +617,12 @@ def compute_f90(
     max_doublings: int = 2,
     doubling_index: int = 0,
 ) -> float:
-    """
-    Compute the frequency at which the cumulative PSD integral reaches 90% of ``variance_total``.
+    """Compute the frequency at which the cumulative PSD integral reaches 90% of ``variance_total``.
 
     Parameters
     ----------
     nonwhite_terms
-        A list of kernel terms, excluding white noise.
+        The base-model terms of the covariance kernel, excluding white noise.
     variance_total
         Target value of the variance, excluding the white noise terms.
     df
@@ -471,7 +671,7 @@ def compute_f90(
 
 @attrs.define
 class KernelSummary:
-    """Container class holding the grid-independent properties of a kernel."""
+    """Container class holding the grid-independent properties of a covariance kernel."""
 
     var: float = attrs.field(converter=float)
     """The variance."""
@@ -492,27 +692,27 @@ class KernelSummary:
     """The 90% frequency of the PSD integral, see :func:`compute_f90`."""
 
     typst: str = attrs.field()
-    """A typst equation describing the kernel."""
+    """A Typst equation describing the kernel."""
 
     latex: str = attrs.field()
-    """A latex equation describing the kernel."""
+    """A LaTeX equation describing the kernel."""
 
 
 @strict_fp
 def summarize(terms: list[BaseTerm]) -> KernelSummary:
-    """Compute the properties of the kernel
+    """Compute the properties of a covariance kernel
     that do not depend on the sequence length or the number of sequences.
 
     Parameters
     ----------
     terms
-        Terms that contribute to the kernel.
+        The base-model terms of the covariance kernel.
 
     Returns
     -------
     summary
         The grid-independent properties of the kernel,
-        including its typst and latex equations.
+        including its Typst and LaTeX equations.
     """
     acint = 0.0
     variance = 0.0
@@ -554,29 +754,31 @@ def summarize(terms: list[BaseTerm]) -> KernelSummary:
 def sample(
     terms: list[BaseTerm], nseq: int, nstep: int, rng: np.random.Generator
 ) -> NDArray[float]:
-    """Sample a trajectory following a given autocorrelation function kernel,
-    using linear stochastic differential equations.
+    """Sample sequences of block averages
+    of the continuous-time process defined by a covariance kernel.
+
+    The base-model terms are sampled independently and their sequences are summed.
 
     Parameters
     ----------
     terms
-        Terms that contribute to the kernel.
+        The base-model terms of the covariance kernel.
     nseq
-        Number of sequences.
+        The number of independent sequences, :math:`M`.
     nstep
-        Number of steps in a sequence.
+        The sequence length, :math:`N`.
     rng
-        Random number generator.
+        The random number generator.
 
     Returns
     -------
-    trajectory
-        A trajectory sampled according to the ACF kernel.
-
+    sequences
+        The sampled sequences, shape ``(nseq, nstep)``, with one row per independent sequence.
+        Each element is the block average of the continuous-time process over one time step.
     """
-    trajectory = np.zeros((nseq, nstep))
+    sequences = np.zeros((nseq, nstep))
 
     for term in terms:
-        trajectory += term.sample(nseq, nstep, rng)
+        sequences += term.sample(nseq, nstep, rng)
 
-    return trajectory
+    return sequences
