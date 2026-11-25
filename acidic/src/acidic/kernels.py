@@ -91,6 +91,9 @@ def _mp_elementwise[**P, R](method: Callable[P, R]) -> Callable[P, R]:
       of ``mpmath`` numbers with the same shape.
 
     When ``ml`` is ``numpy``, the method is called unchanged.
+
+    Any other math library raises a ``ValueError``,
+    and ``mpmath`` numbers with ``ml`` set to ``numpy`` raise a ``TypeError``.
     """
     signature = inspect.signature(method)
     if len(signature.parameters) != 3:
@@ -104,7 +107,11 @@ def _mp_elementwise[**P, R](method: Callable[P, R]) -> Callable[P, R]:
         bound = signature.bind(*args, **kwargs)
         bound.apply_defaults()
         self, values, ml = bound.arguments.values()
-        if ml is not mp:
+        if ml is not np and ml is not mp:
+            raise ValueError(f"The math library must be numpy or mpmath, got {ml.__name__}.")
+        if ml is np:
+            if np.asarray(values).dtype == object:
+                raise TypeError("Use ml=mpmath to evaluate mpmath numbers.")
             return method(self, values, ml)
         if np.ndim(values) == 0:
             return method(self, mp.mpf(values), ml)

@@ -56,7 +56,7 @@ def test_array_equals_scalars(term, method, ml):
 
 @pytest.mark.parametrize("term", [*TERMS.values(), WhiteTerm(0.1)], ids=[*TERMS.keys(), "white"])
 @pytest.mark.parametrize("method", METHODS)
-def test_numpy_path_matches_mpmath(term, method):
+def test_numpy_matches_mpmath(term, method):
     # The 1D variant of the values is used here, so that 1D arrays are checked as well.
     values = VALUES.ravel()
     compute = getattr(term, method)
