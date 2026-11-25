@@ -625,7 +625,9 @@ In particular,
 these tests verify:
 - The correctness of the lookup table used for encoding and decoding the trajectories.
 - Consistency between derived quantities.
-  The ACF is recovered from the MSD by differentiation, and the PSD from the ACF by Fourier transformation.
+  The MSD is recovered from the ACF by integration,
+  and the PSD from the ACF by Fourier transformation,
+  both in extended precision.
 - The accuracy of the quadrature-based approximation of the power-law kernel.
 
 All unit tests can be executed using the `pytest` command in the top-level directory,
