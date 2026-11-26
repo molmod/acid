@@ -150,7 +150,7 @@ def _solve_lyapunov_mp(theta: mp.matrix, b: mp.matrix) -> mp.matrix:
 
 def _block_average_coeffs(
     theta: NDArray[float], b: NDArray[float], dps: int = 50
-) -> tuple[NDArray[float], NDArray[float], float]:
+) -> tuple[NDArray[float], NDArray[float], float, NDArray[float], NDArray[float], NDArray[float]]:
     r"""Compute the coefficients that sample a block average between two consecutive states.
 
     Consider the linear SDE :math:`\dot{X} = \Theta X + F`
@@ -187,6 +187,12 @@ def _block_average_coeffs(
         The weights :math:`k` of the state noise.
     block_noise_var
         The variance of :math:`\eta_n`.
+    matexp
+        The one-step propagator :math:`e^{\Theta}`.
+    stat_covar
+        The stationary covariance :math:`M_\infty` of the state.
+    step_covar
+        The covariance :math:`M_1` of the state noise over one time step.
     """
     with mp.workdps(dps):
         theta_mp = mp.matrix(theta.tolist())
@@ -220,7 +226,14 @@ def _block_average_coeffs(
 
         g = np.array([float(matexp_int[0, j]) for j in range(dim)])
         k = np.array([float(k_col[j]) for j in range(dim)])
-        return g, k, float(block_noise_var)
+        return (
+            g,
+            k,
+            float(block_noise_var),
+            np.array(matexp.tolist(), dtype=float),
+            np.array(stat_covar.tolist(), dtype=float),
+            np.array(step_covar.tolist(), dtype=float),
+        )
 
 
 @attrs.define
@@ -401,6 +414,8 @@ class PowTerm(BaseTerm):
 class SHOTerm(BaseTerm):
     f0: float = attrs.field(converter=float)
     q: float = attrs.field(converter=float)
+    sde_theta: NDArray[float] = attrs.field(init=False)
+    b: NDArray[float] = attrs.field(init=False)
     matexp: NDArray[float] = attrs.field(init=False)
     step_covar: NDArray[float] = attrs.field(init=False)
     stat_covar: NDArray[float] = attrs.field(init=False)
@@ -410,20 +425,16 @@ class SHOTerm(BaseTerm):
 
     def __attrs_post_init__(self):
         omega0 = 2 * np.pi * self.f0
-
-        theta = np.array([[0, 1], [-(omega0**2), -omega0 / self.q]])
-        b = np.array([[0, 0], [0, 0.5 * self.a0 * omega0**4]])
-
-        matexp = sp.linalg.expm(theta)
-        self.matexp = matexp
-
-        upper = 2 * np.dot(matexp, np.dot(b, matexp.T))
-        lower = 2 * b
-
-        self.step_covar = sp.linalg.solve_continuous_lyapunov(theta, upper - lower)
-        self.stat_covar = sp.linalg.solve_continuous_lyapunov(theta, -lower)
-
-        self.g, self.k, self.block_noise_var = _block_average_coeffs(theta, b)
+        self.sde_theta = np.array([[0, 1], [-(omega0**2), -omega0 / self.q]])
+        self.b = np.array([[0, 0], [0, 0.5 * self.a0 * omega0**4]])
+        (
+            self.g,
+            self.k,
+            self.block_noise_var,
+            self.matexp,
+            self.stat_covar,
+            self.step_covar,
+        ) = _block_average_coeffs(self.sde_theta, self.b)
 
     @property
     def typst(self) -> str:
@@ -515,16 +526,26 @@ class SHOTerm(BaseTerm):
 @attrs.define
 class ExpTerm(BaseTerm):
     tau: float = attrs.field(converter=float)
+    sde_theta: NDArray[float] = attrs.field(init=False)
+    b: NDArray[float] = attrs.field(init=False)
+    matexp: float = attrs.field(init=False)
+    stat_covar: float = attrs.field(init=False)
+    step_covar: float = attrs.field(init=False)
     g: float = attrs.field(init=False)
     k: float = attrs.field(init=False)
     block_noise_var: float = attrs.field(init=False)
 
     def __attrs_post_init__(self):
-        theta = np.array([[-1 / self.tau]])
-        b = np.array([[0.5 * self.a0 / self.tau**2]])
-        g, k, self.block_noise_var = _block_average_coeffs(theta, b)
+        self.sde_theta = np.array([[-1 / self.tau]])
+        self.b = np.array([[0.5 * self.a0 / self.tau**2]])
+        g, k, self.block_noise_var, matexp, stat_covar, step_covar = _block_average_coeffs(
+            self.sde_theta, self.b
+        )
         self.g = g[0]
         self.k = k[0]
+        self.matexp = matexp[0, 0]
+        self.stat_covar = stat_covar[0, 0]
+        self.step_covar = step_covar[0, 0]
 
     @property
     def typst(self) -> str:
@@ -550,12 +571,10 @@ class ExpTerm(BaseTerm):
         return a0 * (times + tau * (ml.exp(-abs(times) / tau) - 1))
 
     def sample(self, nseq: int, nstep: int, rng: np.random.Generator) -> NDArray[float]:
-        var = self.a0 / (2 * self.tau)
-        noise = rng.normal(0, np.sqrt(var * (1 - np.exp(-2 / self.tau))), size=(nseq, nstep))
-        prop = np.exp(-1 / self.tau)
-        x0 = rng.normal(0, np.sqrt(var), size=nseq)
-        zi = (x0 * prop)[:, np.newaxis]  # shape (nseq, 1)
-        states, _ = sp.signal.lfilter([1.0], [1.0, -prop], x=noise, zi=zi)
+        noise = rng.normal(0, np.sqrt(self.step_covar), size=(nseq, nstep))
+        x0 = rng.normal(0, np.sqrt(self.stat_covar), size=nseq)
+        zi = (x0 * self.matexp)[:, np.newaxis]  # shape (nseq, 1)
+        states, _ = sp.signal.lfilter([1.0], [1.0, -self.matexp], x=noise, zi=zi)
         start_states = np.concatenate((x0[:, np.newaxis], states[:, :-1]), axis=1)
         block_noise = rng.normal(0, np.sqrt(self.block_noise_var), size=(nseq, nstep))
         return self.g * start_states + self.k * noise + block_noise
