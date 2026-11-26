@@ -148,9 +148,35 @@ def _solve_lyapunov_mp(theta: mp.matrix, b: mp.matrix) -> mp.matrix:
     return mp.matrix([[vec_covar[i * dim + j] for j in range(dim)] for i in range(dim)])
 
 
+@attrs.define
+class _BlockAverageCoeffs:
+    """The quantities needed to sample block averages of a linear SDE.
+
+    All quantities are computed in extended precision and rounded to double precision.
+    """
+
+    g: NDArray[float]
+    """The weights :math:`g` of the state at the start of the time step."""
+
+    k: NDArray[float]
+    """The weights :math:`k` of the state noise."""
+
+    block_noise_var: float
+    r"""The variance of :math:`\eta_n`."""
+
+    matexp: NDArray[float]
+    r"""The one-step propagator :math:`e^{\Theta}`."""
+
+    stat_covar: NDArray[float]
+    r"""The stationary covariance :math:`M_\infty` of the state."""
+
+    step_covar: NDArray[float]
+    """The covariance :math:`M_1` of the state noise over one time step."""
+
+
 def _block_average_coeffs(
     theta: NDArray[float], b: NDArray[float], dps: int = 50
-) -> tuple[NDArray[float], NDArray[float], float, NDArray[float], NDArray[float], NDArray[float]]:
+) -> _BlockAverageCoeffs:
     r"""Compute the coefficients that sample a block average between two consecutive states.
 
     Consider the linear SDE :math:`\dot{X} = \Theta X + F`
@@ -181,18 +207,8 @@ def _block_average_coeffs(
 
     Returns
     -------
-    g
-        The weights :math:`g` of the state at the start of the time step.
-    k
-        The weights :math:`k` of the state noise.
-    block_noise_var
-        The variance of :math:`\eta_n`.
-    matexp
-        The one-step propagator :math:`e^{\Theta}`.
-    stat_covar
-        The stationary covariance :math:`M_\infty` of the state.
-    step_covar
-        The covariance :math:`M_1` of the state noise over one time step.
+    coeffs
+        The block-average coefficients, see ``_BlockAverageCoeffs``.
     """
     with mp.workdps(dps):
         theta_mp = mp.matrix(theta.tolist())
@@ -224,15 +240,13 @@ def _block_average_coeffs(
         k_col = mp.lu_solve(step_covar, covar_zx_row.T)
         block_noise_var = covar_zz - (covar_zx_row @ k_col)[0, 0]
 
-        g = np.array([float(matexp_int[0, j]) for j in range(dim)])
-        k = np.array([float(k_col[j]) for j in range(dim)])
-        return (
-            g,
-            k,
-            float(block_noise_var),
-            np.array(matexp.tolist(), dtype=float),
-            np.array(stat_covar.tolist(), dtype=float),
-            np.array(step_covar.tolist(), dtype=float),
+        return _BlockAverageCoeffs(
+            g=np.array([float(matexp_int[0, j]) for j in range(dim)]),
+            k=np.array([float(k_col[j]) for j in range(dim)]),
+            block_noise_var=float(block_noise_var),
+            matexp=np.array(matexp.tolist(), dtype=float),
+            stat_covar=np.array(stat_covar.tolist(), dtype=float),
+            step_covar=np.array(step_covar.tolist(), dtype=float),
         )
 
 
@@ -427,14 +441,13 @@ class SHOTerm(BaseTerm):
         omega0 = 2 * np.pi * self.f0
         self.sde_theta = np.array([[0, 1], [-(omega0**2), -omega0 / self.q]])
         self.b = np.array([[0, 0], [0, 0.5 * self.a0 * omega0**4]])
-        (
-            self.g,
-            self.k,
-            self.block_noise_var,
-            self.matexp,
-            self.stat_covar,
-            self.step_covar,
-        ) = _block_average_coeffs(self.sde_theta, self.b)
+        coeffs = _block_average_coeffs(self.sde_theta, self.b)
+        self.g = coeffs.g
+        self.k = coeffs.k
+        self.block_noise_var = coeffs.block_noise_var
+        self.matexp = coeffs.matexp
+        self.stat_covar = coeffs.stat_covar
+        self.step_covar = coeffs.step_covar
 
     @property
     def typst(self) -> str:
@@ -538,14 +551,13 @@ class ExpTerm(BaseTerm):
     def __attrs_post_init__(self):
         self.sde_theta = np.array([[-1 / self.tau]])
         self.b = np.array([[0.5 * self.a0 / self.tau**2]])
-        g, k, self.block_noise_var, matexp, stat_covar, step_covar = _block_average_coeffs(
-            self.sde_theta, self.b
-        )
-        self.g = g[0]
-        self.k = k[0]
-        self.matexp = matexp[0, 0]
-        self.stat_covar = stat_covar[0, 0]
-        self.step_covar = step_covar[0, 0]
+        coeffs = _block_average_coeffs(self.sde_theta, self.b)
+        self.g = coeffs.g[0]
+        self.k = coeffs.k[0]
+        self.block_noise_var = coeffs.block_noise_var
+        self.matexp = coeffs.matexp[0, 0]
+        self.stat_covar = coeffs.stat_covar[0, 0]
+        self.step_covar = coeffs.step_covar[0, 0]
 
     @property
     def typst(self) -> str:
