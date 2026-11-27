@@ -34,6 +34,7 @@ __all__ = (
 
 
 ACINT_REF = 1.0
+SAMPLING_DPS = 50
 
 
 def strict_fp[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -174,9 +175,7 @@ class _BlockAverageCoeffs:
     """The covariance :math:`M_1` of the state noise over one time step."""
 
 
-def _block_average_coeffs(
-    theta: NDArray[float], b: NDArray[float], dps: int = 50
-) -> _BlockAverageCoeffs:
+def _block_average_coeffs(theta: mp.matrix, b: mp.matrix) -> _BlockAverageCoeffs:
     r"""Compute the coefficients that sample a block average between two consecutive states.
 
     Consider the linear SDE :math:`\dot{X} = \Theta X + F`
@@ -192,37 +191,34 @@ def _block_average_coeffs(
     where :math:`\eta_n` is Gaussian noise with mean zero and variance ``block_noise_var``,
     independent of the states.
 
-    All intermediate results are computed in extended precision
+    All intermediate results are computed with ``SAMPLING_DPS`` decimal digits
     and only rounded to double precision at the end,
     because the closed-form expressions subtract nearly equal terms for slow processes.
 
     Parameters
     ----------
     theta
-        The matrix :math:`\Theta`.
+        The matrix :math:`\Theta`, built with ``SAMPLING_DPS`` decimal digits.
     b
-        The strength :math:`B` of the Gaussian fluctuating force.
-    dps
-        The number of decimal digits used in the mpmath computations.
+        The strength :math:`B` of the Gaussian fluctuating force,
+        built with ``SAMPLING_DPS`` decimal digits.
 
     Returns
     -------
     coeffs
         The block-average coefficients, see ``_BlockAverageCoeffs``.
     """
-    with mp.workdps(dps):
-        theta_mp = mp.matrix(theta.tolist())
-        b_mp = mp.matrix(b.tolist())
-        two_b = 2 * b_mp
-        dim = theta_mp.rows
+    with mp.workdps(SAMPLING_DPS):
+        two_b = 2 * b
+        dim = theta.rows
 
         # One-step propagator, stationary covariance and step covariance.
-        stat_covar = _solve_lyapunov_mp(theta_mp, b_mp)
-        matexp = mp.expm(theta_mp)
+        stat_covar = _solve_lyapunov_mp(theta, b)
+        matexp = mp.expm(theta)
         step_covar = stat_covar - matexp @ stat_covar @ matexp.T
 
         # Integrated propagator theta^{-1} (e^theta - I).
-        theta_inv = mp.inverse(theta_mp)
+        theta_inv = mp.inverse(theta)
         matexp_int = theta_inv @ (matexp - mp.eye(dim))
 
         # Covariances of the noise of the block average with the state noise and with itself.
@@ -428,8 +424,8 @@ class PowTerm(BaseTerm):
 class SHOTerm(BaseTerm):
     f0: float = attrs.field(converter=float)
     q: float = attrs.field(converter=float)
-    sde_theta: NDArray[float] = attrs.field(init=False)
-    b: NDArray[float] = attrs.field(init=False)
+    sde_theta: mp.matrix = attrs.field(init=False)
+    b: mp.matrix = attrs.field(init=False)
     matexp: NDArray[float] = attrs.field(init=False)
     step_covar: NDArray[float] = attrs.field(init=False)
     stat_covar: NDArray[float] = attrs.field(init=False)
@@ -438,9 +434,10 @@ class SHOTerm(BaseTerm):
     block_noise_var: float = attrs.field(init=False)
 
     def __attrs_post_init__(self):
-        omega0 = 2 * np.pi * self.f0
-        self.sde_theta = np.array([[0, 1], [-(omega0**2), -omega0 / self.q]])
-        self.b = np.array([[0, 0], [0, 0.5 * self.a0 * omega0**4]])
+        with mp.workdps(SAMPLING_DPS):
+            omega0 = 2 * mp.pi * self.f0
+            self.sde_theta = mp.matrix([[0, 1], [-(omega0**2), -omega0 / self.q]])
+            self.b = mp.matrix([[0, 0], [0, self.a0 * omega0**4 / 2]])
         coeffs = _block_average_coeffs(self.sde_theta, self.b)
         self.g = coeffs.g
         self.k = coeffs.k
@@ -539,8 +536,8 @@ class SHOTerm(BaseTerm):
 @attrs.define
 class ExpTerm(BaseTerm):
     tau: float = attrs.field(converter=float)
-    sde_theta: NDArray[float] = attrs.field(init=False)
-    b: NDArray[float] = attrs.field(init=False)
+    sde_theta: mp.matrix = attrs.field(init=False)
+    b: mp.matrix = attrs.field(init=False)
     matexp: float = attrs.field(init=False)
     stat_covar: float = attrs.field(init=False)
     step_covar: float = attrs.field(init=False)
@@ -549,8 +546,10 @@ class ExpTerm(BaseTerm):
     block_noise_var: float = attrs.field(init=False)
 
     def __attrs_post_init__(self):
-        self.sde_theta = np.array([[-1 / self.tau]])
-        self.b = np.array([[0.5 * self.a0 / self.tau**2]])
+        with mp.workdps(SAMPLING_DPS):
+            tau = mp.mpf(self.tau)
+            self.sde_theta = mp.matrix([[-1 / tau]])
+            self.b = mp.matrix([[self.a0 / (2 * tau**2)]])
         coeffs = _block_average_coeffs(self.sde_theta, self.b)
         self.g = coeffs.g[0]
         self.k = coeffs.k[0]
