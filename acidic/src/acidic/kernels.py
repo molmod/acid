@@ -27,6 +27,7 @@ __all__ = (
     "SHOTerm",
     "WhiteTerm",
     "compute",
+    "compute_model",
     "sample",
     "strict_fp",
     "summarize",
@@ -34,7 +35,7 @@ __all__ = (
 
 
 ACINT_REF = 1.0
-SAMPLING_DPS = 50
+MPMATH_DPS = 50
 
 
 def strict_fp[**P, R](func: Callable[P, R]) -> Callable[P, R]:
@@ -191,24 +192,24 @@ def _block_average_coeffs(theta: mp.matrix, b: mp.matrix) -> _BlockAverageCoeffs
     where :math:`\eta_n` is Gaussian noise with mean zero and variance ``block_noise_var``,
     independent of the states.
 
-    All intermediate results are computed with ``SAMPLING_DPS`` decimal digits
+    All intermediate results are computed with ``MPMATH_DPS`` decimal digits
     and only rounded to double precision at the end,
     because the closed-form expressions subtract nearly equal terms for slow processes.
 
     Parameters
     ----------
     theta
-        The matrix :math:`\Theta`, built with ``SAMPLING_DPS`` decimal digits.
+        The matrix :math:`\Theta`, built with ``MPMATH_DPS`` decimal digits.
     b
         The strength :math:`B` of the Gaussian fluctuating force,
-        built with ``SAMPLING_DPS`` decimal digits.
+        built with ``MPMATH_DPS`` decimal digits.
 
     Returns
     -------
     coeffs
         The block-average coefficients, see ``_BlockAverageCoeffs``.
     """
-    with mp.workdps(SAMPLING_DPS):
+    with mp.workdps(MPMATH_DPS):
         two_b = 2 * b
         dim = theta.rows
 
@@ -434,7 +435,7 @@ class SHOTerm(BaseTerm):
     block_noise_var: float = attrs.field(init=False)
 
     def __attrs_post_init__(self):
-        with mp.workdps(SAMPLING_DPS):
+        with mp.workdps(MPMATH_DPS):
             omega0 = 2 * mp.pi * self.f0
             self.sde_theta = mp.matrix([[0, 1], [-(omega0**2), -omega0 / self.q]])
             self.b = mp.matrix([[0, 0], [0, self.a0 * omega0**4 / 2]])
@@ -546,7 +547,7 @@ class ExpTerm(BaseTerm):
     block_noise_var: float = attrs.field(init=False)
 
     def __attrs_post_init__(self):
-        with mp.workdps(SAMPLING_DPS):
+        with mp.workdps(MPMATH_DPS):
             tau = mp.mpf(self.tau)
             self.sde_theta = mp.matrix([[-1 / tau]])
             self.b = mp.matrix([[self.a0 / (2 * tau**2)]])
@@ -626,10 +627,68 @@ class WhiteTerm(BaseTerm):
 
 @strict_fp
 def compute(
-    terms: list[BaseTerm], freqs: NDArray[float], times: NDArray[float]
+    terms: list[BaseTerm], nstep: int
 ) -> tuple[NDArray[float], NDArray[float], NDArray[float]]:
     r"""Compute the analytical PSD, ACF and MSD
+    of the sampled sequences of block averages defined by a covariance kernel.
+
+    At integer time lags,
+    the MSD of the sampled sequences equals the MSD of the continuous-time process.
+    The ACF of the block averages follows from this MSD as
+
+    .. math::
+
+        \bar{c}_n = \frac{1}{2} \left[
+            \mathrm{MSD}(n + 1) - 2\,\mathrm{MSD}(n) + \mathrm{MSD}(n - 1)
+        \right],
+
+    with :math:`\mathrm{MSD}(-1) = \mathrm{MSD}(1)`.
+    This is computed with ``MPMATH_DPS`` decimal digits.
+
+    The PSD is the expected periodogram of a sequence of :math:`N` block averages.
+    It differs from the PSD of the continuous-time process
+    because of aliasing and the finite sequence length.
+
+    Parameters
+    ----------
+    terms
+        The base-model terms of the covariance kernel.
+    nstep
+        The sequence length, :math:`N`.
+
+    Returns
+    -------
+    psd
+        The PSD at the frequencies ``np.fft.rfftfreq(nstep)``.
+    acf
+        The ACF at the time lags :math:`0, \ldots, N - 1`.
+    msd
+        The MSD at the time lags :math:`0, \ldots, N - 1`.
+    """
+    with mp.workdps(MPMATH_DPS):
+        lags = np.arange(nstep + 1, dtype=float)
+        msd = sum(term.compute_msd(lags, ml=mp) for term in terms)
+        # At lag 0, the second difference is MSD(1), because MSD(-1) = MSD(1) and MSD(0) = 0.
+        acf = np.concatenate(([msd[1]], (msd[2:] - 2 * msd[1:-1] + msd[:-2]) / 2)).astype(float)
+        msd = msd[:-1].astype(float)
+    # The expected periodogram is the Fourier transform of the ACF with weights 1 - |m| / N,
+    # for the lags m = -(N - 1), ..., N - 1. The FFT is periodic in N,
+    # so the negative lag -m is added to the lag N - m.
+    acf_wrapped = acf * np.arange(nstep, 0, -1) / nstep
+    acf_wrapped[1:] += acf_wrapped[:0:-1]
+    psd = np.fft.rfft(acf_wrapped).real
+    return psd, acf, msd
+
+
+@strict_fp
+def compute_model(
+    terms: list[BaseTerm], freqs: NDArray[float], times: NDArray[float]
+) -> tuple[NDArray[float], NDArray[float]]:
+    r"""Compute the analytical PSD and ACF
     of the continuous-time process defined by a covariance kernel.
+
+    The MSD of the continuous-time process is not computed here
+    as it equals the MSD returned by :func:`compute`.
 
     Parameters
     ----------
@@ -646,39 +705,47 @@ def compute(
         The PSD, with the same shape as ``freqs``.
     acf
         The ACF, with the same shape as ``times``.
-    msd
-        The MSD, with the same shape as ``times``.
     """
     acf = 0
     psd = 0
-    msd = 0
     for term in terms:
         acf += term.compute_acf(times)
         psd += term.compute_psd(freqs)
-        msd += term.compute_msd(times)
-    return psd, acf, msd
+    return psd, acf
 
 
 def compute_t90(
     nonwhite_terms: list[BaseTerm],
-    acf_total: float,
+    acint_target: float,
     tol: float = 0.1,
     tmax: int = 1024,
     max_doublings: int = 2,
     doubling_index: int = 0,
 ) -> float:
-    """Compute the settling time-lag of a kernel's analytical ACF integral.
+    r"""Compute the settling time-lag of the ACF integral of the block averages.
+
+    The ACF of the block averages is the second difference of the MSD, see :func:`compute`.
+    Its sum over the lags from :math:`-n` to :math:`n` reduces to
+    a first difference of the MSD:
+
+    .. math::
+
+        \bar{c}_0 + 2 \sum_{m=1}^{n} \bar{c}_m = \mathrm{MSD}(n + 1) - \mathrm{MSD}(n).
+
+    This is the exact ACF integral of the block averages up to lag :math:`n`.
+    It converges to ``acint_target`` for large :math:`n`,
+    and is computed with ``MPMATH_DPS`` decimal digits.
 
     Parameters
     ----------
     nonwhite_terms
         The base-model terms of the covariance kernel, excluding white noise.
-    acf_total
+    acint_target
         Target value of the ACF integral, excluding the white noise terms.
     tol
         Relative tolerance within which the ACF integral is considered settled.
     tmax
-        Maximum time lag to be considered in the cumsum.
+        Maximum time lag to be considered in the ACF integral.
     max_doublings
         Maximum number of times ``tmax`` may be doubled.
     doubling_index
@@ -694,10 +761,12 @@ def compute_t90(
     RuntimeError
         If the integral has not settled after ``max_doublings`` doublings.
     """
-    lags = np.arange(tmax + 1, dtype=float)
-    acf = sum(term.compute_acf(lags) for term in nonwhite_terms)
-    captured = acf[0] + 2.0 * np.concatenate(([0.0], np.cumsum(acf[1:])))
-    frac = captured / acf_total
+    lags = np.arange(tmax + 2, dtype=float)
+    with mp.workdps(MPMATH_DPS):
+        msd = sum(term.compute_msd(lags, ml=mp) for term in nonwhite_terms)
+        # The ACF integral up to lag n is MSD(n + 1) - MSD(n), for n = 0, ..., tmax.
+        acint = (msd[1:] - msd[:-1]).astype(float)
+    frac = acint / acint_target
 
     outside_band = np.abs(frac - 1.0) > tol
     if not outside_band.any():
@@ -714,7 +783,7 @@ def compute_t90(
 
     return compute_t90(
         nonwhite_terms,
-        acf_total,
+        acint_target,
         tol=tol,
         tmax=2 * tmax,
         max_doublings=max_doublings,
@@ -724,20 +793,22 @@ def compute_t90(
 
 def compute_f90(
     nonwhite_terms: list[BaseTerm],
-    variance_total: float,
+    variance_target: float,
     df: float = 1e-3,
     fmax: float = 0.5,
     max_doublings: int = 2,
     doubling_index: int = 0,
 ) -> float:
-    """Compute the frequency at which the cumulative PSD integral reaches 90% of ``variance_total``.
+    """Compute the frequency at which the cumulative PSD integral
+    reaches 90% of ``variance_target``.
 
     Parameters
     ----------
     nonwhite_terms
         The base-model terms of the covariance kernel, excluding white noise.
-    variance_total
-        Target value of the variance, excluding the white noise terms.
+    variance_target
+        Target value of the variance of the continuous-time process,
+        excluding the white noise terms.
     df
         Frequency-grid spacing.
     fmax
@@ -750,17 +821,20 @@ def compute_f90(
     Returns
     -------
     f90
-        Frequency at which the cumulative PSD integral reaches 90% of ``variance_total``.
+        Frequency at which the cumulative PSD integral reaches 90% of ``variance_target``.
 
     Raises
     ------
     RuntimeError
         If the target fraction has not been reached after ``max_doublings`` doublings.
     """
+    # TODO: f90 is computed from the PSD of the continuous-time process,
+    # while the other quantities in KernelSummary describe the sampled block averages.
+    # It should be computed from the PSD of the block averages instead.
     freqs = np.arange(0.0, fmax + df, df)
     psd = sum(term.compute_psd(freqs) for term in nonwhite_terms)
     captured = (psd[0] + 2.0 * np.concatenate(([0.0], np.cumsum(psd[1:])))) * df
-    frac = captured / variance_total
+    frac = captured / variance_target
 
     idx = np.argmax(frac >= 0.9)
     if frac[idx] >= 0.9:
@@ -774,7 +848,7 @@ def compute_f90(
 
     return compute_f90(
         nonwhite_terms,
-        variance_total,
+        variance_target,
         df=df,
         fmax=2 * fmax,
         max_doublings=max_doublings,
@@ -784,22 +858,28 @@ def compute_f90(
 
 @attrs.define
 class KernelSummary:
-    """Container class holding the grid-independent properties of a covariance kernel."""
+    """Container class holding the grid-independent properties of a covariance kernel.
+
+    The properties describe the sampled sequences of block averages.
+    """
 
     var: float = attrs.field(converter=float)
-    """The variance."""
+    """The variance of the block averages."""
 
     acint: float = attrs.field(converter=float)
     """The ACF integral."""
 
     corrtime_int: float = attrs.field(converter=float)
-    """The integrated correlation time."""
+    """The integrated correlation time of the block averages."""
 
     corrtime_exp: float | None = attrs.field(converter=attrs.converters.optional(float))
     """The exponential correlation time, or None if not defined."""
 
     t90: int = attrs.field(converter=int)
-    """The settling lag of the ACF integral, see :func:`compute_t90`."""
+    """The settling lag of the ACF integral of the block averages, see :func:`compute_t90`.
+
+    White noise terms are excluded.
+    """
 
     f90: float = attrs.field(converter=float)
     """The 90% frequency of the PSD integral, see :func:`compute_f90`."""
@@ -827,24 +907,32 @@ def summarize(terms: list[BaseTerm]) -> KernelSummary:
         The grid-independent properties of the kernel,
         including its Typst and LaTeX equations.
     """
-    acint = 0.0
-    variance = 0.0
-    acint_nonwhite = 0.0
-    variance_nonwhite = 0.0
     nonwhite_terms = []
     corrtimes_exp = []
-    for term in terms:
-        acf0 = term.compute_acf(np.zeros(1))[0]
-        psd0 = term.compute_psd(np.zeros(1))[0]
-        acint += psd0
-        variance += acf0
+    with mp.workdps(MPMATH_DPS):
+        acint = mp.mpf(0)
+        acint_nonwhite = mp.mpf(0)
+        var = mp.mpf(0)
+        var_model_nonwhite = mp.mpf(0)
+        for term in terms:
+            psd0 = term.compute_psd(0.0, ml=mp)
+            acint += psd0
+            # The variance of the block averages is the MSD at lag one.
+            var += term.compute_msd(1.0, ml=mp)
 
-        # Filter out the white noise terms
-        if not isinstance(term, WhiteTerm):
-            nonwhite_terms.append(term)
-            acint_nonwhite += psd0
-            variance_nonwhite += acf0
-            corrtimes_exp.append(term.tau if isinstance(term, ExpTerm) else None)
+            # Filter out the white noise terms
+            if not isinstance(term, WhiteTerm):
+                nonwhite_terms.append(term)
+                acint_nonwhite += psd0
+                # TODO: f90 still has to be fixed.
+                # Currently, f90 is still computed from the model PSD,
+                # so it needs the model variance instead.
+                var_model_nonwhite += term.compute_acf(0.0, ml=mp)
+                corrtimes_exp.append(term.tau if isinstance(term, ExpTerm) else None)
+    acint = float(acint)
+    acint_nonwhite = float(acint_nonwhite)
+    var = float(var)
+    var_model_nonwhite = float(var_model_nonwhite)
 
     if abs(acint - ACINT_REF) > 1e-10:
         raise ValueError(f"kernel has {acint=}")
@@ -852,12 +940,13 @@ def summarize(terms: list[BaseTerm]) -> KernelSummary:
     if len(corrtimes_exp) == 1 and corrtimes_exp[0] is not None:
         corrtime_exp = corrtimes_exp[0]
     return KernelSummary(
-        var=variance,
+        var=var,
         acint=acint,
-        corrtime_int=0.5 * acint / variance,
+        corrtime_int=0.5 * acint / var,
         corrtime_exp=corrtime_exp,
         t90=compute_t90(nonwhite_terms, acint_nonwhite),
-        f90=compute_f90(nonwhite_terms, variance_nonwhite),
+        # TODO: f90 still describes the continuous-time process, see compute_f90.
+        f90=compute_f90(nonwhite_terms, var_model_nonwhite),
         typst=" + ".join(term.typst for term in terms),
         latex=" + ".join(term.latex for term in terms),
     )

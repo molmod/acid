@@ -9,7 +9,7 @@ import argparse
 from runpy import run_path
 
 import numpy as np
-from acidic.kernels import compute, sample
+from acidic.kernels import compute_model, sample
 from acidic.utils import compute_amplitudes, generate_codec, lookup_integer
 from path import Path
 from stepup.core.api import amend
@@ -52,7 +52,7 @@ def run(kernel_name: str, path_npz: Path):
     # Compute analytical ACF and std
     times = np.arange(NSTEP, dtype=float)
     freqs = np.fft.rfftfreq(NSTEP)
-    _, acf_anal, _ = compute(terms, freqs, times)
+    _, acf_anal = compute_model(terms, freqs, times)
     std = np.sqrt(acf_anal[0])
 
     # Construct reference PSD from the covariance matrix

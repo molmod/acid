@@ -6,7 +6,7 @@ Each test computes a statistic of the sampled process in two independent ways:
 from the coefficients of ``_block_average_coeffs``
 and from the analytical ACF or MSD of the term.
 
-The matrices Theta and B of the terms are built with ``SAMPLING_DPS`` decimal digits.
+The matrices Theta and B of the terms are built with ``MPMATH_DPS`` decimal digits.
 The coefficients from ``_block_average_coeffs`` are rounded to double precision for sampling,
 so they are compared with the mpmath references
 to within a few rounding errors of double precision.
@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from acidic.kernels import (
-    SAMPLING_DPS,
+    MPMATH_DPS,
     ExpTerm,
     SHOTerm,
     _block_average_coeffs,
@@ -41,7 +41,7 @@ TOL = 1e-15
 
 @pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
 def test_lyapunov(term):
-    with mp.workdps(SAMPLING_DPS):
+    with mp.workdps(MPMATH_DPS):
         theta = term.sde_theta
         b = term.b
         stat_covar = _solve_lyapunov_mp(theta, b)
@@ -56,7 +56,7 @@ def test_lyapunov(term):
 def test_propagator(term):
     coeffs = _block_average_coeffs(term.sde_theta, term.b)
     lag1_covar = (coeffs.matexp @ coeffs.stat_covar)[0, 0]
-    with mp.workdps(SAMPLING_DPS):
+    with mp.workdps(MPMATH_DPS):
         acf1 = term.compute_acf(1, ml=mp)
     assert lag1_covar == pytest.approx(acf1, rel=TOL, abs=0)
 
@@ -64,7 +64,7 @@ def test_propagator(term):
 @pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
 def test_step_covar(term):
     coeffs = _block_average_coeffs(term.sde_theta, term.b)
-    with mp.workdps(SAMPLING_DPS):
+    with mp.workdps(MPMATH_DPS):
         theta = term.sde_theta
         b = term.b
 
@@ -84,7 +84,7 @@ def test_block_average_covariances(term):
     # and at the end (X_{n+1}) of the time step.
     covar_start = coeffs.g @ coeffs.stat_covar
     covar_end = coeffs.g @ coeffs.stat_covar @ coeffs.matexp.T + coeffs.k @ coeffs.step_covar
-    with mp.workdps(SAMPLING_DPS):
+    with mp.workdps(MPMATH_DPS):
         acf0 = term.compute_acf(0, ml=mp)
         acf1 = term.compute_acf(1, ml=mp)
         acf_int = mp.quad(lambda time: term.compute_acf(time, ml=mp), [0, 1])
@@ -104,6 +104,6 @@ def test_block_average_variance(term):
         + coeffs.k @ coeffs.step_covar @ coeffs.k
         + coeffs.block_noise_var
     )
-    with mp.workdps(SAMPLING_DPS):
+    with mp.workdps(MPMATH_DPS):
         block_var_from_msd = term.compute_msd(1, ml=mp)
     assert block_var_from_coeffs == pytest.approx(block_var_from_msd, rel=TOL, abs=0)
