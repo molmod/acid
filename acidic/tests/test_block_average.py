@@ -22,7 +22,6 @@ from acidic.kernels import (
     MPMATH_DPS,
     ExpTerm,
     SHOTerm,
-    _block_average_coeffs,
     _solve_lyapunov_mp,
 )
 
@@ -54,7 +53,7 @@ def test_lyapunov(term):
 
 @pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
 def test_propagator(term):
-    coeffs = _block_average_coeffs(term.sde_theta, term.b)
+    coeffs = term.coeffs
     lag1_covar = (coeffs.matexp @ coeffs.stat_covar)[0, 0]
     with mp.workdps(MPMATH_DPS):
         acf1 = term.compute_acf(1, ml=mp)
@@ -63,7 +62,7 @@ def test_propagator(term):
 
 @pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
 def test_step_covar(term):
-    coeffs = _block_average_coeffs(term.sde_theta, term.b)
+    coeffs = term.coeffs
     with mp.workdps(MPMATH_DPS):
         theta = term.sde_theta
         b = term.b
@@ -79,7 +78,7 @@ def test_step_covar(term):
 
 @pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
 def test_block_average_covariances(term):
-    coeffs = _block_average_coeffs(term.sde_theta, term.b)
+    coeffs = term.coeffs
     # Covariances of the block integral Z_n with the state at the start (X_n)
     # and at the end (X_{n+1}) of the time step.
     covar_start = coeffs.g @ coeffs.stat_covar
@@ -98,7 +97,7 @@ def test_block_average_covariances(term):
 
 @pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
 def test_block_average_variance(term):
-    coeffs = _block_average_coeffs(term.sde_theta, term.b)
+    coeffs = term.coeffs
     block_var_from_coeffs = (
         coeffs.g @ coeffs.stat_covar @ coeffs.g
         + coeffs.k @ coeffs.step_covar @ coeffs.k

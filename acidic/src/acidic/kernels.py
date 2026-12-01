@@ -426,26 +426,22 @@ class SHOTerm(BaseTerm):
     f0: float = attrs.field(converter=float)
     q: float = attrs.field(converter=float)
     sde_theta: mp.matrix = attrs.field(init=False)
+    r"""The matrix :math:`\Theta` of the linear SDE, built with ``MPMATH_DPS`` decimal digits."""
+
     b: mp.matrix = attrs.field(init=False)
-    matexp: NDArray[float] = attrs.field(init=False)
-    step_covar: NDArray[float] = attrs.field(init=False)
-    stat_covar: NDArray[float] = attrs.field(init=False)
-    g: NDArray[float] = attrs.field(init=False)
-    k: NDArray[float] = attrs.field(init=False)
-    block_noise_var: float = attrs.field(init=False)
+    """The strength :math:`B` of the Gaussian fluctuating force,
+    built with ``MPMATH_DPS`` decimal digits.
+    """
+
+    coeffs: _BlockAverageCoeffs = attrs.field(init=False)
+    """The coefficients to sample block averages, see ``_BlockAverageCoeffs``."""
 
     def __attrs_post_init__(self):
         with mp.workdps(MPMATH_DPS):
             omega0 = 2 * mp.pi * self.f0
             self.sde_theta = mp.matrix([[0, 1], [-(omega0**2), -omega0 / self.q]])
             self.b = mp.matrix([[0, 0], [0, self.a0 * omega0**4 / 2]])
-        coeffs = _block_average_coeffs(self.sde_theta, self.b)
-        self.g = coeffs.g
-        self.k = coeffs.k
-        self.block_noise_var = coeffs.block_noise_var
-        self.matexp = coeffs.matexp
-        self.stat_covar = coeffs.stat_covar
-        self.step_covar = coeffs.step_covar
+        self.coeffs = _block_average_coeffs(self.sde_theta, self.b)
 
     @property
     def typst(self) -> str:
@@ -518,19 +514,20 @@ class SHOTerm(BaseTerm):
         return msd
 
     def sample(self, nseq: int, nstep: int, rng: np.random.Generator) -> NDArray[float]:
+        coeffs = self.coeffs
         noise = rng.multivariate_normal(
-            np.zeros(2), self.step_covar, size=(nstep, nseq), method="cholesky"
+            np.zeros(2), coeffs.step_covar, size=(nstep, nseq), method="cholesky"
         ).transpose(0, 2, 1)
         states = np.zeros((nstep + 1, 2, nseq))
         states[0, :, :] = rng.multivariate_normal(
-            np.zeros(2), self.stat_covar, size=nseq, method="cholesky"
+            np.zeros(2), coeffs.stat_covar, size=nseq, method="cholesky"
         ).T
 
         for istep in range(nstep):
-            states[istep + 1, :, :] = noise[istep, :, :] + self.matexp @ states[istep, :, :]
+            states[istep + 1, :, :] = noise[istep, :, :] + coeffs.matexp @ states[istep, :, :]
 
-        block_noise = rng.normal(0, np.sqrt(self.block_noise_var), size=(nstep, nseq))
-        sequences = self.g @ states[:-1] + self.k @ noise + block_noise
+        block_noise = rng.normal(0, np.sqrt(coeffs.block_noise_var), size=(nstep, nseq))
+        sequences = coeffs.g @ states[:-1] + coeffs.k @ noise + block_noise
         return sequences.transpose(1, 0)
 
 
@@ -538,26 +535,22 @@ class SHOTerm(BaseTerm):
 class ExpTerm(BaseTerm):
     tau: float = attrs.field(converter=float)
     sde_theta: mp.matrix = attrs.field(init=False)
+    r"""The matrix :math:`\Theta` of the linear SDE, built with ``MPMATH_DPS`` decimal digits."""
+
     b: mp.matrix = attrs.field(init=False)
-    matexp: float = attrs.field(init=False)
-    stat_covar: float = attrs.field(init=False)
-    step_covar: float = attrs.field(init=False)
-    g: float = attrs.field(init=False)
-    k: float = attrs.field(init=False)
-    block_noise_var: float = attrs.field(init=False)
+    """The strength :math:`B` of the Gaussian fluctuating force,
+    built with ``MPMATH_DPS`` decimal digits.
+    """
+
+    coeffs: _BlockAverageCoeffs = attrs.field(init=False)
+    """The coefficients to sample block averages, see ``_BlockAverageCoeffs``."""
 
     def __attrs_post_init__(self):
         with mp.workdps(MPMATH_DPS):
             tau = mp.mpf(self.tau)
             self.sde_theta = mp.matrix([[-1 / tau]])
             self.b = mp.matrix([[self.a0 / (2 * tau**2)]])
-        coeffs = _block_average_coeffs(self.sde_theta, self.b)
-        self.g = coeffs.g[0]
-        self.k = coeffs.k[0]
-        self.block_noise_var = coeffs.block_noise_var
-        self.matexp = coeffs.matexp[0, 0]
-        self.stat_covar = coeffs.stat_covar[0, 0]
-        self.step_covar = coeffs.step_covar[0, 0]
+        self.coeffs = _block_average_coeffs(self.sde_theta, self.b)
 
     @property
     def typst(self) -> str:
@@ -583,13 +576,15 @@ class ExpTerm(BaseTerm):
         return a0 * (times + tau * (ml.exp(-abs(times) / tau) - 1))
 
     def sample(self, nseq: int, nstep: int, rng: np.random.Generator) -> NDArray[float]:
-        noise = rng.normal(0, np.sqrt(self.step_covar), size=(nseq, nstep))
-        x0 = rng.normal(0, np.sqrt(self.stat_covar), size=nseq)
-        zi = (x0 * self.matexp)[:, np.newaxis]  # shape (nseq, 1)
-        states, _ = sp.signal.lfilter([1.0], [1.0, -self.matexp], x=noise, zi=zi)
-        start_states = np.concatenate((x0[:, np.newaxis], states[:, :-1]), axis=1)
-        block_noise = rng.normal(0, np.sqrt(self.block_noise_var), size=(nseq, nstep))
-        return self.g * start_states + self.k * noise + block_noise
+        coeffs = self.coeffs
+        noise = rng.normal(0, np.sqrt(coeffs.step_covar), size=(nseq, nstep))
+        x0 = rng.normal(0, np.sqrt(coeffs.stat_covar), size=(nseq, 1))
+        states, _ = sp.signal.lfilter(
+            [1.0], np.append(1.0, -coeffs.matexp), x=noise, zi=x0 * coeffs.matexp
+        )
+        start_states = np.concatenate((x0, states[:, :-1]), axis=1)
+        block_noise = rng.normal(0, np.sqrt(coeffs.block_noise_var), size=(nseq, nstep))
+        return coeffs.g * start_states + coeffs.k * noise + block_noise
 
 
 @attrs.define
