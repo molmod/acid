@@ -17,7 +17,7 @@ import numpy as np
 import scipy as sp
 from numpy.typing import NDArray
 
-from .utils import make_grid_pow_rational_chebyshev
+from .utils import compute_expected_amplitudes, make_grid_pow_rational_chebyshev
 
 __all__ = (
     "BaseTerm",
@@ -666,12 +666,7 @@ def compute(
         # At lag 0, the second difference is MSD(1), because MSD(-1) = MSD(1) and MSD(0) = 0.
         acf = np.concatenate(([msd[1]], (msd[2:] - 2 * msd[1:-1] + msd[:-2]) / 2)).astype(float)
         msd = msd[:-1].astype(float)
-    # The expected periodogram is the Fourier transform of the ACF with weights 1 - |m| / N,
-    # for the lags m = -(N - 1), ..., N - 1. The FFT is periodic in N,
-    # so the negative lag -m is added to the lag N - m.
-    acf_wrapped = acf * np.arange(nstep, 0, -1) / nstep
-    acf_wrapped[1:] += acf_wrapped[:0:-1]
-    psd = np.fft.rfft(acf_wrapped).real
+    psd = compute_expected_amplitudes(acf)
     return psd, acf, msd
 
 
@@ -701,11 +696,8 @@ def compute_model(
     acf
         The ACF, with the same shape as ``times``.
     """
-    acf = 0
-    psd = 0
-    for term in terms:
-        acf += term.compute_acf(times)
-        psd += term.compute_psd(freqs)
+    psd = sum(term.compute_psd(freqs) for term in terms)
+    acf = sum(term.compute_acf(times) for term in terms)
     return psd, acf
 
 

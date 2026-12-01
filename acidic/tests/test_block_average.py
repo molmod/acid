@@ -91,8 +91,8 @@ def test_block_average_covariances(term):
     dim = len(coeffs.g)
     covar_start_ref = [acf_int, acf0 - acf1][:dim]
     covar_end_ref = [acf_int, acf1 - acf0][:dim]
-    assert list(covar_start) == pytest.approx(covar_start_ref, rel=TOL, abs=0)
-    assert list(covar_end) == pytest.approx(covar_end_ref, rel=TOL, abs=0)
+    assert covar_start == pytest.approx(covar_start_ref, rel=TOL, abs=0)
+    assert covar_end == pytest.approx(covar_end_ref, rel=TOL, abs=0)
 
 
 @pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
