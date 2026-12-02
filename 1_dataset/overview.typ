@@ -267,7 +267,7 @@ Example sequences, ACFs and PSDs for all kernels are shown in @fig-seqs, @fig-ac
   image("output/plot_acs.svg"),
   caption: [
     Autocorrelation functions of the kernels.
-    The analytical model is plotted as a dotted black line.
+    The analytical ACF of the block averages is plotted as a dotted black line.
     The empirical ACF derived from the first out of 64 test cases
     for $N=1024$ and $M=256$ is plotted as a solid red line.
   ]
@@ -277,7 +277,7 @@ Example sequences, ACFs and PSDs for all kernels are shown in @fig-seqs, @fig-ac
   image("output/plot_psds.svg"),
   caption: [
     Power spectral densities of the kernels.
-    The analytical model is plotted as a dotted black line.
+    The analytical PSD of the block averages is plotted as a dotted black line.
     The empirical PSD (periodogram) derived from the first out of 64 test cases
     for $N=1024$ and $M=256$ is plotted as a solid red line.
   ]
@@ -287,7 +287,7 @@ Example sequences, ACFs and PSDs for all kernels are shown in @fig-seqs, @fig-ac
   image("output/plot_msds.svg"),
   caption: [
     Mean-squared displacements of the kernels.
-    The analytical model is plotted as a dotted black line.
+    The analytical MSD of the block averages is plotted as a dotted black line.
     The empirical MSD derived from the first out of 64 test cases
     for $N=1024$ and $M=256$ is plotted as a solid red line.
   ],
