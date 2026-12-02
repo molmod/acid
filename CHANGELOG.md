@@ -24,10 +24,13 @@ A major refactoring of the ACID dataset.
 - Added a dedicated validation workflow `2_validation` to verify the encoding/decoding scheme,
   the stationarity of sampled trajectories,
   and consistency between sampled trajectories and the target autocorrelation functions.
-- Added a set of unit tests to verify the accuracy of the quadrature scheme in `PowTerm`
-  and the analytical derivations relating the PSD, MSD, and ACF.
+- Added a set of unit tests to verify the accuracy of the quadrature scheme in `PowTerm`,
+  the analytical derivations relating the PSD, MSD, and ACF,
+  and the sampling of block averages.
 - Added `validation.typ`,
   documenting the methodologies and results of the tests in `2_validation/`.
+- Added the ACF and PSD of the continuous-time process to the dataset,
+  as `acf_model.npy` and `psd_model.npy`.
 
 ### Changed
 
@@ -35,6 +38,12 @@ A major refactoring of the ACID dataset.
 - Renamed directories to make the order of execution more explicit.
 - Included reference `acint` and `corrtime_exp` metadata in ZIP files.
 - All trajectories are sampled using linear stochastic differential equations.
+- All trajectories consist of block averages over one time step instead of point samples,
+  so that all kernel terms, including white noise, are treated consistently.
+- `acf.npy`, `psd.npy` and `msd.npy` describe the block-averaged sequences.
+  The ACF follows from the MSD by finite differences,
+  and the PSD is the expected periodogram of the block averages,
+  including aliasing and finite-length effects.
 - Trajectory generation no longer depends on STACIE.
 - More efficient storage of time series, using a customized integer encoding of real numbers.
   The encoding/decoding is stored in a file as part of the data generation.
