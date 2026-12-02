@@ -36,9 +36,9 @@ requires-dist = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "reuse", specifier = ">=6.3.0" },
     { name = "scipy", specifier = ">=1.18.1" },
-    { name = "stepup", specifier = ">=4.3.0a1" },
-    { name = "stepup-data", specifier = ">=4.3.0a0" },
-    { name = "stepup-report", specifier = ">=4.3.0a0" },
+    { name = "stepup", specifier = ">=4.3.0a2" },
+    { name = "stepup-data", specifier = ">=4.3.0a1" },
+    { name = "stepup-report", specifier = ">=4.3.0a1" },
 ]
 
 [[package]]
@@ -959,7 +959,7 @@ wheels = [
 
 [[package]]
 name = "stepup"
-version = "4.3.0a1"
+version = "4.3.0a2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asyncinotify", marker = "sys_platform == 'linux'" },
@@ -972,14 +972,14 @@ dependencies = [
     { name = "rich" },
     { name = "watchfiles", marker = "sys_platform != 'linux'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/db/e0/8bc8cb3b719ea319031aa00a00fb201f08acccd3c756bdccb335f09e538b/stepup-4.3.0a1.tar.gz", hash = "sha256:eef19dc9b28bb6f8e125dbd0c7f8fe36c2382c69817351022035d3aa50d07fec", size = 427456, upload-time = "2026-11-25T14:06:11.569Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2f/d3/6850d28c2f8cd8f4051c177da170f62e3dbb8b917caeeb717c8663258dea/stepup-4.3.0a2.tar.gz", hash = "sha256:711735e00edc02e3e390d1865fe036a98f833625f692cd43f1defdb9defb64de", size = 445448, upload-time = "2026-12-01T17:44:49.087Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8d/67/fac93e680042b7f76d673153736c0b08d1e71d03adb4b6b316ff94c2a2cf/stepup-4.3.0a1-py3-none-any.whl", hash = "sha256:2255101b973fc43a7b74534f66344be506f746f06d4607e0a5042733f8ef15b6", size = 438407, upload-time = "2026-11-25T14:06:09.862Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/b8/5db25e6338a41adadd5abdbf7a541701278533df34015d22a19c25738fc9/stepup-4.3.0a2-py3-none-any.whl", hash = "sha256:fdff5c382d36107c2ebb497fdb6660f9099d20701a0d91947e7d979ca0da0705", size = 457840, upload-time = "2026-12-01T17:44:47.453Z" },
 ]
 
 [[package]]
 name = "stepup-data"
-version = "4.3.0a0"
+version = "4.3.0a1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
@@ -991,14 +991,14 @@ dependencies = [
     { name = "rich" },
     { name = "stepup" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/79/d8/d140eab624bf8dcb3e39277ab22ac8bdec33e5339b8b83e10f1f1c81de56/stepup_data-4.3.0a0.tar.gz", hash = "sha256:c5adb6cfda9ed0c392de1f7ec182b4dc95508a0e0a7316959e5805fbe87959a3", size = 107707, upload-time = "2026-11-25T14:25:27.008Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e1/6f/0922a2c3bf6b2a7c65aa3b07466fe64350b29ae29e0ebe22b6ce9f74f37e/stepup_data-4.3.0a1.tar.gz", hash = "sha256:27ef5fd1fb9430a0fc66c5f09cbc9cae5ad67d72fa3f767927eecd28efc3d01d", size = 110540, upload-time = "2026-12-01T18:08:54.543Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0c/0e/41cecdaeefee9a3dc1d72fa58b5d0c79e7389a89ecf87aa8faef88c19393/stepup_data-4.3.0a0-py3-none-any.whl", hash = "sha256:25e19da6ea1fcc0b2163a699acad654b8f01b93f68c0eddef57ac444d4a097e1", size = 84399, upload-time = "2026-11-25T14:25:25.703Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/b2/6bbd2dee0d6f401b50abfad0fee10f6c936290cc6c3aa462235f3c2204ee/stepup_data-4.3.0a1-py3-none-any.whl", hash = "sha256:1484334c32bef4c2d1ee9fb69e73e57af6c23cb3efa0e79b4c63f626075e9684", size = 88587, upload-time = "2026-12-01T18:08:53.205Z" },
 ]
 
 [[package]]
 name = "stepup-report"
-version = "4.3.0a0"
+version = "4.3.0a1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
@@ -1015,9 +1015,9 @@ dependencies = [
     { name = "stepup" },
     { name = "svg-path" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5d/29/e74a29c8c84db017711e60b76a7f6e87bb0564e8694c77d0c574f7889d9b/stepup_report-4.3.0a0.tar.gz", hash = "sha256:0c7642fe00eb4783dbfa2a7ef2652230b719b0b241716c81430990e4d293a69b", size = 79343, upload-time = "2026-11-25T14:43:09.23Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8e/23/ae05cf62a3d2390037f011bc2019a7584496dc6504e965bc7a95506b930e/stepup_report-4.3.0a1.tar.gz", hash = "sha256:8eab9dcb7fbbc9c0da2a99dd67928f379a78ca1adffab6985a9e8f44fd5df461", size = 88478, upload-time = "2026-12-02T12:18:59.517Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2c/04/6fe6fdd77c9244dbe0b42d616eae87c20402cd6a6b9e62e60c0ad183dbbf/stepup_report-4.3.0a0-py3-none-any.whl", hash = "sha256:6e276efaded226681d8bc4d5a117940793af7df3e13d17bfb59eeb8750c16475", size = 66617, upload-time = "2026-11-25T14:43:07.855Z" },
+    { url = "https://files.pythonhosted.org/packages/d3/cf/cde1095bbd8ec8a71b1e16b13db97b22991a502d74f8aecd7a03e299b605/stepup_report-4.3.0a1-py3-none-any.whl", hash = "sha256:52409a3210569e5703b4b4cbb6587aa87a2879a3cd459bc4cab4998199ec8c9d", size = 82527, upload-time = "2026-12-02T12:18:58.201Z" },
 ]
 
 [[package]]
