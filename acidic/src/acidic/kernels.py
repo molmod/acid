@@ -703,7 +703,6 @@ def compute_model(
 
 def compute_t90(
     nonwhite_terms: list[BaseTerm],
-    acint_target: float,
     tol: float = 0.1,
     tmax: int = 1024,
     max_doublings: int = 2,
@@ -720,15 +719,13 @@ def compute_t90(
         \bar{c}_0 + 2 \sum_{m=1}^{n} \bar{c}_m = \mathrm{MSD}(n + 1) - \mathrm{MSD}(n).
 
     This is the exact ACF integral of the block averages up to lag :math:`n`.
-    It converges to ``acint_target`` for large :math:`n`,
+    It converges to the ACF integral of the terms for large :math:`n`,
     and is computed with ``MPMATH_DPS`` decimal digits.
 
     Parameters
     ----------
     nonwhite_terms
         The base-model terms of the covariance kernel, excluding white noise.
-    acint_target
-        Target value of the ACF integral, excluding the white noise terms.
     tol
         Relative tolerance within which the ACF integral is considered settled.
     tmax
@@ -753,6 +750,7 @@ def compute_t90(
         msd = sum(term.compute_msd(lags, ml=mp) for term in nonwhite_terms)
         # The ACF integral up to lag n is MSD(n + 1) - MSD(n), for n = 0, ..., tmax.
         acint = (msd[1:] - msd[:-1]).astype(float)
+        acint_target = float(sum(term.compute_psd(0.0, ml=mp) for term in nonwhite_terms))
     frac = acint / acint_target
 
     outside_band = np.abs(frac - 1.0) > tol
@@ -770,74 +768,8 @@ def compute_t90(
 
     return compute_t90(
         nonwhite_terms,
-        acint_target,
         tol=tol,
         tmax=2 * tmax,
-        max_doublings=max_doublings,
-        doubling_index=doubling_index + 1,
-    )
-
-
-def compute_f90(
-    nonwhite_terms: list[BaseTerm],
-    variance_target: float,
-    df: float = 1e-3,
-    fmax: float = 0.5,
-    max_doublings: int = 2,
-    doubling_index: int = 0,
-) -> float:
-    """Compute the frequency at which the cumulative PSD integral
-    reaches 90% of ``variance_target``.
-
-    Parameters
-    ----------
-    nonwhite_terms
-        The base-model terms of the covariance kernel, excluding white noise.
-    variance_target
-        Target value of the variance of the continuous-time process,
-        excluding the white noise terms.
-    df
-        Frequency-grid spacing.
-    fmax
-        Maximum frequency to be considered in the cumsum.
-    max_doublings
-        Maximum number of times ``fmax`` may be doubled.
-    doubling_index
-        Number of times ``fmax`` has already been doubled.
-
-    Returns
-    -------
-    f90
-        Frequency at which the cumulative PSD integral reaches 90% of ``variance_target``.
-
-    Raises
-    ------
-    RuntimeError
-        If the target fraction has not been reached after ``max_doublings`` doublings.
-    """
-    # TODO: f90 is computed from the PSD of the continuous-time process,
-    # while the other quantities in KernelSummary describe the sampled block averages.
-    # It should be computed from the PSD of the block averages instead.
-    freqs = np.arange(0.0, fmax + df, df)
-    psd = sum(term.compute_psd(freqs) for term in nonwhite_terms)
-    captured = (psd[0] + 2.0 * np.concatenate(([0.0], np.cumsum(psd[1:])))) * df
-    frac = captured / variance_target
-
-    idx = np.argmax(frac >= 0.9)
-    if frac[idx] >= 0.9:
-        return freqs[idx]
-
-    if doubling_index == max_doublings:
-        raise RuntimeError(
-            f"PSD integral did not reach 90% of the analytical variance "
-            f"after doubling the frequency range {max_doublings} times."
-        )
-
-    return compute_f90(
-        nonwhite_terms,
-        variance_target,
-        df=df,
-        fmax=2 * fmax,
         max_doublings=max_doublings,
         doubling_index=doubling_index + 1,
     )
@@ -868,9 +800,6 @@ class KernelSummary:
     White noise terms are excluded.
     """
 
-    f90: float = attrs.field(converter=float)
-    """The 90% frequency of the PSD integral, see :func:`compute_f90`."""
-
     typst: str = attrs.field()
     """A Typst equation describing the kernel."""
 
@@ -894,46 +823,23 @@ def summarize(terms: list[BaseTerm]) -> KernelSummary:
         The grid-independent properties of the kernel,
         including its Typst and LaTeX equations.
     """
-    nonwhite_terms = []
-    corrtimes_exp = []
+    nonwhite_terms = [term for term in terms if not isinstance(term, WhiteTerm)]
     with mp.workdps(MPMATH_DPS):
-        acint = mp.mpf(0)
-        acint_nonwhite = mp.mpf(0)
-        var = mp.mpf(0)
-        var_model_nonwhite = mp.mpf(0)
-        for term in terms:
-            psd0 = term.compute_psd(0.0, ml=mp)
-            acint += psd0
-            # The variance of the block averages is the MSD at lag one.
-            var += term.compute_msd(1.0, ml=mp)
-
-            # Filter out the white noise terms
-            if not isinstance(term, WhiteTerm):
-                nonwhite_terms.append(term)
-                acint_nonwhite += psd0
-                # TODO: f90 still has to be fixed.
-                # Currently, f90 is still computed from the model PSD,
-                # so it needs the model variance instead.
-                var_model_nonwhite += term.compute_acf(0.0, ml=mp)
-                corrtimes_exp.append(term.tau if isinstance(term, ExpTerm) else None)
-    acint = float(acint)
-    acint_nonwhite = float(acint_nonwhite)
-    var = float(var)
-    var_model_nonwhite = float(var_model_nonwhite)
+        acint = float(sum(term.compute_psd(0.0, ml=mp) for term in terms))
+        # The variance of the block averages is the MSD at lag one.
+        var = float(sum(term.compute_msd(1.0, ml=mp) for term in terms))
 
     if abs(acint - ACINT_REF) > 1e-10:
         raise ValueError(f"kernel has {acint=}")
     corrtime_exp = None
-    if len(corrtimes_exp) == 1 and corrtimes_exp[0] is not None:
-        corrtime_exp = corrtimes_exp[0]
+    if len(nonwhite_terms) == 1 and isinstance(nonwhite_terms[0], ExpTerm):
+        corrtime_exp = nonwhite_terms[0].tau
     return KernelSummary(
         var=var,
         acint=acint,
         corrtime_int=0.5 * acint / var,
         corrtime_exp=corrtime_exp,
-        t90=compute_t90(nonwhite_terms, acint_nonwhite),
-        # TODO: f90 still describes the continuous-time process, see compute_f90.
-        f90=compute_f90(nonwhite_terms, var_model_nonwhite),
+        t90=compute_t90(nonwhite_terms),
         typst=" + ".join(term.typst for term in terms),
         latex=" + ".join(term.latex for term in terms),
     )

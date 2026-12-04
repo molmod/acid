@@ -222,16 +222,16 @@ $
 The exponential correlation time ($tau_"exp"$) corresponds to the parameter $tau$ of the exponential model,
 and is reported only for kernels containing exactly one exponential model, with or without white noise.
 
-// TODO: Add interpretation about n90 and f90 + justification of parameter choices
+// TODO: Add interpretation about n90 + justification of parameter choices
 
 #let kernels = csv(sys.inputs.kernels)
 #figure(
   table(
-      columns: 4,
-      align: (left, left, center, center),
-      table.header[Kernel][Definition][$n_90$][$f_90$],
-      ..for (label, typeq, _, _, _, _, _, n90, f90) in kernels {
-          (label, eval("$" + typeq + "$"), n90, f90)
+      columns: 3,
+      align: (left, left, center),
+      table.header[Kernel][Definition][$n_90$],
+      ..for (label, typeq, _, _, _, _, _, n90) in kernels {
+          (label, eval("$" + typeq + "$"), n90)
       },
   ),
   caption: [Kernels used in the ACID 2 test set.]
@@ -242,7 +242,7 @@ and is reported only for kernels containing exactly one exponential model, with 
       columns: 5,
       align: (left, center, center, center, center),
       table.header[Kernel][Variance][ACF integral][$tau_"int"$][$tau_"exp"$],
-      ..for (label, _, _, var, acint, cti, cte, _, _) in kernels {
+      ..for (label, _, _, var, acint, cti, cte, _) in kernels {
           (label, var, acint, cti, cte)
       },
   ),
