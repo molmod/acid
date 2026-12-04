@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 import scipy as sp
 
+from acidic.utils import compute_expected_amplitudes
+
 
 @pytest.mark.parametrize("size", [1, 2, 3, 4, 5, 10, 15])
 def test_toeplitz_psd(size):
@@ -23,14 +25,9 @@ def test_toeplitz_psd(size):
     assert abs(psd1.imag).max() < 1e-10
     psd1 = psd1.real
 
-    # Construct the same PSD with a 1D FFT of a modified ACF
-    tmp = acf * np.arange(size, 0, -1) / size
-    tmp[1:] += tmp[:0:-1]
-    psd2 = np.fft.fft(tmp)
-
-    # PSD should be real-valued
-    assert abs(psd2.imag).max() < 1e-10
-    psd2 = psd2.real
+    # Construct the same PSD with a 1D FFT of a modified ACF,
+    # only at the non-negative frequencies.
+    psd2 = compute_expected_amplitudes(acf)
 
     # Check consistency
-    assert psd1 == pytest.approx(psd2)
+    assert psd1[: size // 2 + 1] == pytest.approx(psd2)

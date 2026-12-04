@@ -222,16 +222,16 @@ $
 The exponential correlation time ($tau_"exp"$) corresponds to the parameter $tau$ of the exponential model,
 and is reported only for kernels containing exactly one exponential model, with or without white noise.
 
-// TODO: Add interpretation about n90 and f90 + justification of parameter choices
+// TODO: Add interpretation about n90 + justification of parameter choices
 
 #let kernels = csv(sys.inputs.kernels)
 #figure(
   table(
-      columns: 4,
-      align: (left, left, center, center),
-      table.header[Kernel][Definition][$n_90$][$f_90$],
-      ..for (label, typeq, _, _, _, _, _, n90, f90) in kernels {
-          (label, eval("$" + typeq + "$"), n90, f90)
+      columns: 3,
+      align: (left, left, center),
+      table.header[Kernel][Definition][$n_90$],
+      ..for (label, typeq, _, _, _, _, _, n90) in kernels {
+          (label, eval("$" + typeq + "$"), n90)
       },
   ),
   caption: [Kernels used in the ACID 2 test set.]
@@ -242,7 +242,7 @@ and is reported only for kernels containing exactly one exponential model, with 
       columns: 5,
       align: (left, center, center, center, center),
       table.header[Kernel][Variance][ACF integral][$tau_"int"$][$tau_"exp"$],
-      ..for (label, _, _, var, acint, cti, cte, _, _) in kernels {
+      ..for (label, _, _, var, acint, cti, cte, _) in kernels {
           (label, var, acint, cti, cte)
       },
   ),
@@ -267,7 +267,7 @@ Example sequences, ACFs and PSDs for all kernels are shown in @fig-seqs, @fig-ac
   image("output/plot_acs.svg"),
   caption: [
     Autocorrelation functions of the kernels.
-    The analytical model is plotted as a dotted black line.
+    The analytical ACF of the block averages is plotted as a dotted black line.
     The empirical ACF derived from the first out of 64 test cases
     for $N=1024$ and $M=256$ is plotted as a solid red line.
   ]
@@ -277,7 +277,7 @@ Example sequences, ACFs and PSDs for all kernels are shown in @fig-seqs, @fig-ac
   image("output/plot_psds.svg"),
   caption: [
     Power spectral densities of the kernels.
-    The analytical model is plotted as a dotted black line.
+    The analytical PSD of the block averages is plotted as a dotted black line.
     The empirical PSD (periodogram) derived from the first out of 64 test cases
     for $N=1024$ and $M=256$ is plotted as a solid red line.
   ]
@@ -287,7 +287,7 @@ Example sequences, ACFs and PSDs for all kernels are shown in @fig-seqs, @fig-ac
   image("output/plot_msds.svg"),
   caption: [
     Mean-squared displacements of the kernels.
-    The analytical model is plotted as a dotted black line.
+    The analytical MSD of the block averages is plotted as a dotted black line.
     The empirical MSD derived from the first out of 64 test cases
     for $N=1024$ and $M=256$ is plotted as a solid red line.
   ],
@@ -625,7 +625,9 @@ In particular,
 these tests verify:
 - The correctness of the lookup table used for encoding and decoding the trajectories.
 - Consistency between derived quantities.
-  The ACF is recovered from the MSD by differentiation, and the PSD from the ACF by Fourier transformation.
+  The MSD is recovered from the ACF by integration,
+  and the PSD from the ACF by Fourier transformation,
+  both in extended precision.
 - The accuracy of the quadrature-based approximation of the power-law kernel.
 
 All unit tests can be executed using the `pytest` command in the top-level directory,

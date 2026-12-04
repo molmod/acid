@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 ACID Contributors <https://doi.org/10.5281/zenodo.15722902>
 # SPDX-License-Identifier: CC-BY-SA-4.0 OR LGPL-3.0-or-later
 """Validate the encoding and decoding scheme by comparing sampled PSDs against
-the reference PSD derived from the covariance matrix.
+the expected PSD of the block averages.
 """
 
 import argparse
@@ -27,7 +27,9 @@ def main():
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Validate codec via Toeplitz-based reference PSD.")
+    parser = argparse.ArgumentParser(
+        description="Validate the codec with the expected PSD of the block averages."
+    )
     parser.add_argument("kernel_name", type=str, help="The kernel name.")
     parser.add_argument("npz_out", type=Path, help="The output NPZ path.")
     return parser.parse_args()
@@ -35,7 +37,7 @@ def parse_args():
 
 def run(kernel_name: str, path_npz: Path):
     """
-    Compare the PSD of sampled trajectories with the reference PSD,
+    Compare the PSD of sampled trajectories with the expected PSD of the block averages,
     and quantify the error introduced by the codec at different resolutions.
 
     Parameters
@@ -49,16 +51,9 @@ def run(kernel_name: str, path_npz: Path):
     amend(inp=path_py)
     terms = run_path(path_py)["terms"]
 
-    # Compute analytical ACF and std
-    times = np.arange(NSTEP, dtype=float)
-    freqs = np.fft.rfftfreq(NSTEP)
-    _, acf_anal, _ = compute(terms, freqs, times)
-    std = np.sqrt(acf_anal[0])
-
-    # Construct reference PSD from the covariance matrix
-    acf_wrapped = acf_anal * np.arange(NSTEP, 0, -1) / NSTEP
-    acf_wrapped[1:] += acf_wrapped[:0:-1]
-    psd_ref = np.fft.rfft(acf_wrapped).real
+    # Expected PSD and std of the block averages
+    psd_ref, acf, _ = compute(terms, NSTEP)
+    std = np.sqrt(acf[0])
 
     codecs = {resolution: generate_codec(resolution) for resolution in RESOLUTIONS}
     rmse_raw_per_seed = np.zeros(NSEED)
