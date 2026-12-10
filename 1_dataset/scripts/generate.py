@@ -10,7 +10,7 @@ from runpy import run_path
 
 import attrs
 import numpy as np
-from acidic.kernels import compute, compute_model, sample, summarize
+from acidic.kernels import compute, compute_model_psd, sample, summarize
 from acidic.utils import dump_meta, dump_npy, lookup_integer
 from path import Path
 from stepup.core.api import amend
@@ -89,14 +89,13 @@ def run(path_codec: Path, path_settings: Path, kernel: str, out: Path):
             times = np.arange(nstep, dtype=float)
             freqs = np.fft.rfftfreq(nstep)
             psd, acf, msd = compute(terms, nstep)
-            psd_model, acf_model = compute_model(terms, freqs, times)
+            psd_model = compute_model_psd(terms, freqs)
 
             dump_npy(nstep_path + "times.npy", zf, times)
             dump_npy(nstep_path + "acf.npy", zf, acf)
             dump_npy(nstep_path + "msd.npy", zf, msd)
             dump_npy(nstep_path + "freqs.npy", zf, freqs)
             dump_npy(nstep_path + "psd.npy", zf, psd)
-            dump_npy(nstep_path + "acf_model.npy", zf, acf_model)
             dump_npy(nstep_path + "psd_model.npy", zf, psd_model)
 
             std = np.sqrt(summary.var)

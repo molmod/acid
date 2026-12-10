@@ -27,7 +27,7 @@ __all__ = (
     "SHOTerm",
     "WhiteTerm",
     "compute",
-    "compute_model",
+    "compute_model_psd",
     "sample",
     "strict_fp",
     "summarize",
@@ -671,14 +671,10 @@ def compute(
 
 
 @strict_fp
-def compute_model(
-    terms: list[BaseTerm], freqs: NDArray[float], times: NDArray[float]
-) -> tuple[NDArray[float], NDArray[float]]:
-    r"""Compute the analytical PSD and ACF
-    of the continuous-time process defined by a covariance kernel.
-
-    The MSD of the continuous-time process is not computed here
-    as it equals the MSD returned by :func:`compute`.
+def compute_model_psd(
+    terms: list[BaseTerm], freqs: NDArray[float], ml: ModuleType = np
+) -> NDArray[float]:
+    """Compute the analytical PSD of the continuous-time process defined by a covariance kernel.
 
     Parameters
     ----------
@@ -686,19 +682,15 @@ def compute_model(
         The base-model terms of the covariance kernel.
     freqs
         The frequencies :math:`f`.
-    times
-        The time lags :math:`\Delta_t`.
+    ml
+        The math library, ``numpy`` or ``mpmath``.
 
     Returns
     -------
     psd
         The PSD, with the same shape as ``freqs``.
-    acf
-        The ACF, with the same shape as ``times``.
     """
-    psd = sum(term.compute_psd(freqs) for term in terms)
-    acf = sum(term.compute_acf(times) for term in terms)
-    return psd, acf
+    return sum(term.compute_psd(freqs, ml=ml) for term in terms)
 
 
 def compute_t90(
@@ -750,7 +742,8 @@ def compute_t90(
         msd = sum(term.compute_msd(lags, ml=mp) for term in nonwhite_terms)
         # The ACF integral up to lag n is MSD(n + 1) - MSD(n), for n = 0, ..., tmax.
         acint = (msd[1:] - msd[:-1]).astype(float)
-        acint_target = float(sum(term.compute_psd(0.0, ml=mp) for term in nonwhite_terms))
+        # The ACF integral is the same for the block averages and the continuous-time process.
+        acint_target = float(compute_model_psd(nonwhite_terms, 0.0, ml=mp))
     frac = acint / acint_target
 
     outside_band = np.abs(frac - 1.0) > tol
@@ -825,7 +818,7 @@ def summarize(terms: list[BaseTerm]) -> KernelSummary:
     """
     nonwhite_terms = [term for term in terms if not isinstance(term, WhiteTerm)]
     with mp.workdps(MPMATH_DPS):
-        acint = float(sum(term.compute_psd(0.0, ml=mp) for term in terms))
+        acint = float(compute_model_psd(terms, 0.0, ml=mp))
         # The variance of the block averages is the MSD at lag one.
         var = float(sum(term.compute_msd(1.0, ml=mp) for term in terms))
 

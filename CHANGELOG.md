@@ -29,8 +29,7 @@ A major refactoring of the ACID dataset.
   and the sampling of block averages.
 - Added `validation.typ`,
   documenting the methodologies and results of the tests in `2_validation/`.
-- Added the ACF and PSD of the continuous-time process to the dataset,
-  as `acf_model.npy` and `psd_model.npy`.
+- Added the PSD of the continuous-time process to the dataset, as `psd_model.npy`.
 
 ### Changed
 
