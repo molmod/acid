@@ -597,12 +597,10 @@ class WhiteTerm(BaseTerm):
     def latex(self) -> str:
         return rf"\operatorname{{W}}({self.a0})"
 
-    @_mp_elementwise
     def compute_acf(self, times: NDArray[float], ml: ModuleType = np) -> NDArray[float]:
-        a0 = _as_ml(ml, self.a0)
-        if ml is mp:
-            return a0 if times == 0 else mp.mpf(0)
-        return np.where(times == 0, a0, 0.0)
+        raise NotImplementedError(
+            "The ACF of white noise is a Dirac delta, which cannot be evaluated."
+        )
 
     @_mp_elementwise
     def compute_psd(self, freqs: NDArray[float], ml: ModuleType = np) -> NDArray[float]:

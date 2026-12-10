@@ -20,6 +20,7 @@ TERMS = {
     "sho-critical": SHOTerm(1.0, 0.03, 0.5),
     "sho-underdamped": SHOTerm(1.0, 0.03, 1.4),
     "pow": PowTerm(1.0, 1.5, 3.0),
+    "white": WhiteTerm(0.1),
 }
 METHODS = ["compute_acf", "compute_psd", "compute_msd"]
 DPS = 30
@@ -27,7 +28,7 @@ DPS = 30
 VALUES = np.array([[0.0, 1.0], [3.0, 100.0]])
 
 
-@pytest.mark.parametrize("term", [*TERMS.values(), WhiteTerm(0.1)], ids=[*TERMS.keys(), "white"])
+@pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
 @pytest.mark.parametrize("method", METHODS)
 @pytest.mark.parametrize("ml", [np, mp], ids=["numpy", "mpmath"])
 def test_array_equals_scalars(term, method, ml):
@@ -36,6 +37,11 @@ def test_array_equals_scalars(term, method, ml):
     # and the scalars by position, so both ways of calling are covered.
     # With NumPy, ml is omitted in the array call, so the default value is covered as well.
     name = "freqs" if method == "compute_psd" else "times"
+    if isinstance(term, WhiteTerm) and method == "compute_acf":
+        # The ACF of white noise is a Dirac delta, which cannot be evaluated.
+        with pytest.raises(NotImplementedError):
+            compute(**{name: VALUES}, ml=ml)
+        return
     with mp.workdps(DPS):
         result = compute(**{name: VALUES}) if ml is np else compute(**{name: VALUES}, ml=ml)
         assert result.shape == VALUES.shape
@@ -54,12 +60,17 @@ def test_array_equals_scalars(term, method, ml):
                 assert compute(mp.mpf(VALUES[index]), ml) == scalar
 
 
-@pytest.mark.parametrize("term", [*TERMS.values(), WhiteTerm(0.1)], ids=[*TERMS.keys(), "white"])
+@pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
 @pytest.mark.parametrize("method", METHODS)
 def test_numpy_matches_mpmath(term, method):
     # The 1D variant of the values is used here, so that 1D arrays are checked as well.
     values = VALUES.ravel()
     compute = getattr(term, method)
+    if isinstance(term, WhiteTerm) and method == "compute_acf":
+        # The ACF of white noise is a Dirac delta, which cannot be evaluated.
+        with pytest.raises(NotImplementedError):
+            compute(values)
+        return
     result = compute(values)
     assert result.dtype == np.float64
     assert result.shape == values.shape
