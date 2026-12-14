@@ -148,34 +148,34 @@ def plot_acf_consist(ax_p, ax_hist, npz, ylabel, legend):
 def plot_codec(ax, npz, xlabel, ylabel):
     data = np.load(npz)
     resolutions = data["resolutions"]
-    rmse_raw_per_seed = data["rmse_raw_per_seed"]
-    rmse_codec_per_seed = data["rmse_codec_per_seed"]
-    rmses_codec = rmse_codec_per_seed.mean(axis=1)
+    rmse_float_an_per_seed = data["rmse_float_an_per_seed"]
+    rmse_codec_float_per_seed = data["rmse_codec_float_per_seed"]
+    rmse_codec_float = rmse_codec_float_per_seed.mean(axis=1)
 
     # Production resolution (uint16)
     production_resolution = 2**16
     prod_idx = list(resolutions).index(production_resolution)
 
-    ax.plot(resolutions, rmses_codec, marker="o", markersize=4, linewidth=1, color="k")
-    ax.plot(production_resolution, rmses_codec[prod_idx], marker="o", markersize=4, color="r")
+    ax.plot(resolutions, rmse_codec_float, marker="o", markersize=4, linewidth=1, color="k")
+    ax.plot(production_resolution, rmse_codec_float[prod_idx], marker="o", markersize=4, color="r")
     ax.set_title(npz.stem.split("_")[0])
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
     if xlabel:
-        ax.set_xlabel(r"Encoding resolution $R$")
+        ax.set_xlabel(r"Codec resolution $R$")
     if ylabel:
         ax.set_ylabel(r"$\mathrm{RMSE}(\bar{C}^{(R)}_{\text{codec}}, \bar{C}_{\text{float}})$")
     ax.set_xticks(resolutions)
     ax.set_xticklabels([f"$2^{{{int(np.log2(r))}}}$" for r in resolutions])
 
-    rmse_baseline = rmse_raw_per_seed.mean()
-    power10 = int(np.floor(np.log10(rmse_baseline)))
-    coeff = rmse_baseline / 10**power10
+    rmse_float_an = rmse_float_an_per_seed.mean()
+    power10 = int(np.floor(np.log10(rmse_float_an)))
+    coeff = rmse_float_an / 10**power10
     ax.text(
         0.98,
         0.9,
         (
-            rf"$\mathrm{{RMSE}}(\bar{{C}}_{{\text{{float}}}}, C_{{\text{{ref}}}}) "
+            rf"$\mathrm{{RMSE}}(\bar{{C}}_{{\text{{float}}}}, C_{{\text{{an}}}}) "
             rf"\approx {coeff:.2f} \times 10^{{{power10}}}$"
         ),
         transform=ax.transAxes,

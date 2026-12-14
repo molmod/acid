@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 ACID Contributors <https://doi.org/10.5281/zenodo.15722902>
 # SPDX-License-Identifier: CC-BY-SA-4.0 OR LGPL-3.0-or-later
 """Validate the encoding and decoding scheme by comparing sampled PSDs against
-the expected PSD of the block averages.
+the analytical PSD of the block averages.
 """
 
 import argparse
@@ -28,7 +28,7 @@ def main():
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Validate the codec with the expected PSD of the block averages."
+        description="Validate the codec with the analytical PSD of the block averages."
     )
     parser.add_argument("kernel_name", type=str, help="The kernel name.")
     parser.add_argument("npz_out", type=Path, help="The output NPZ path.")
@@ -37,7 +37,7 @@ def parse_args():
 
 def run(kernel_name: str, path_npz: Path):
     """
-    Compare the PSD of sampled trajectories with the expected PSD of the block averages,
+    Compare the PSD of sampled trajectories with the analytical PSD of the block averages,
     and quantify the error introduced by the codec at different resolutions.
 
     Parameters
@@ -51,37 +51,37 @@ def run(kernel_name: str, path_npz: Path):
     amend(inp=path_py)
     terms = run_path(path_py)["terms"]
 
-    # Expected PSD and std of the block averages
-    psd_ref, acf, _ = compute(terms, NSTEP)
+    # Analytical PSD and std of the block averages
+    psd_an, acf, _ = compute(terms, NSTEP)
     std = np.sqrt(acf[0])
 
     codecs = {resolution: generate_codec(resolution) for resolution in RESOLUTIONS}
-    rmse_raw_per_seed = np.zeros(NSEED)
-    rmse_codec_per_seed = np.zeros((len(RESOLUTIONS), NSEED))
+    rmse_float_an_per_seed = np.zeros(NSEED)
+    rmse_codec_float_per_seed = np.zeros((len(RESOLUTIONS), NSEED))
 
     for iseed in range(NSEED):
         # Sample trajectories
         seed = np.frombuffer(f"{kernel_name}-{iseed}".encode("ascii"), dtype=np.uint8)
         rng = np.random.default_rng(seed)
-        traj_raw = sample(terms, NSEQ, NSTEP, rng)
+        traj_float = sample(terms, NSEQ, NSTEP, rng)
 
-        # PSD of raw float trajectories
-        psd_raw = compute_amplitudes(traj_raw)
-        rmse_raw_per_seed[iseed] = np.sqrt(np.mean((psd_raw - psd_ref) ** 2))
+        # PSD of the floating-point trajectories
+        psd_float = compute_amplitudes(traj_float)
+        rmse_float_an_per_seed[iseed] = np.sqrt(np.mean((psd_float - psd_an) ** 2))
 
         # PSD of codec-encoded trajectories at each resolution
         for ires, resolution in enumerate(RESOLUTIONS):
             boundary, midpoint = codecs[resolution]
-            indices = lookup_integer(traj_raw, std, boundary)
+            indices = lookup_integer(traj_float, std, boundary)
             traj_codec = midpoint[indices] * std
             psd_codec = compute_amplitudes(traj_codec)
-            rmse_codec_per_seed[ires, iseed] = np.sqrt(np.mean((psd_codec - psd_raw) ** 2))
+            rmse_codec_float_per_seed[ires, iseed] = np.sqrt(np.mean((psd_codec - psd_float) ** 2))
 
     np.savez(
         path_npz,
         resolutions=np.array(RESOLUTIONS),
-        rmse_raw_per_seed=rmse_raw_per_seed,
-        rmse_codec_per_seed=rmse_codec_per_seed,
+        rmse_float_an_per_seed=rmse_float_an_per_seed,
+        rmse_codec_float_per_seed=rmse_codec_float_per_seed,
         allow_pickle=False,
     )
 
