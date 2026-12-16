@@ -150,7 +150,7 @@ def _solve_lyapunov_mp(theta: mp.matrix, b: mp.matrix) -> mp.matrix:
     return mp.matrix([[vec_covar[i * dim + j] for j in range(dim)] for i in range(dim)])
 
 
-@attrs.define
+@attrs.frozen
 class _BlockAverageCoeffs:
     """The quantities needed to sample block averages of a linear SDE.
 
@@ -247,7 +247,7 @@ def _block_average_coeffs(theta: mp.matrix, b: mp.matrix) -> _BlockAverageCoeffs
         )
 
 
-@attrs.define
+@attrs.frozen
 class BaseTerm:
     """Base class for the base-model terms of a covariance kernel.
 
@@ -346,7 +346,7 @@ class BaseTerm:
         raise NotImplementedError
 
 
-@attrs.define
+@attrs.frozen
 class PowTerm(BaseTerm):
     alpha: float = attrs.field(converter=float)
     theta: float = attrs.field(converter=float)
@@ -357,9 +357,9 @@ class PowTerm(BaseTerm):
         # Order of the numerical quadrature
         order = 135
         taus, weights = make_grid_pow_rational_chebyshev(order, self.theta, self.alpha)
-
-        self.taus = taus
-        self.weights = weights
+        # The class is frozen, so the derived fields can only be set with object.__setattr__.
+        object.__setattr__(self, "taus", taus)
+        object.__setattr__(self, "weights", weights)
 
     @property
     def typst(self) -> str:
@@ -421,7 +421,7 @@ class PowTerm(BaseTerm):
         return sequences
 
 
-@attrs.define
+@attrs.frozen
 class SHOTerm(BaseTerm):
     f0: float = attrs.field(converter=float)
     q: float = attrs.field(converter=float)
@@ -439,9 +439,12 @@ class SHOTerm(BaseTerm):
     def __attrs_post_init__(self):
         with mp.workdps(MPMATH_DPS):
             omega0 = 2 * mp.pi * self.f0
-            self.sde_theta = mp.matrix([[0, 1], [-(omega0**2), -omega0 / self.q]])
-            self.b = mp.matrix([[0, 0], [0, self.a0 * omega0**4 / 2]])
-        self.coeffs = _block_average_coeffs(self.sde_theta, self.b)
+            sde_theta = mp.matrix([[0, 1], [-(omega0**2), -omega0 / self.q]])
+            b = mp.matrix([[0, 0], [0, self.a0 * omega0**4 / 2]])
+        # The class is frozen, so the derived fields can only be set with object.__setattr__.
+        object.__setattr__(self, "sde_theta", sde_theta)
+        object.__setattr__(self, "b", b)
+        object.__setattr__(self, "coeffs", _block_average_coeffs(sde_theta, b))
 
     @property
     def typst(self) -> str:
@@ -531,7 +534,7 @@ class SHOTerm(BaseTerm):
         return sequences.transpose(1, 0)
 
 
-@attrs.define
+@attrs.frozen
 class ExpTerm(BaseTerm):
     tau: float = attrs.field(converter=float)
     sde_theta: mp.matrix = attrs.field(init=False)
@@ -548,9 +551,12 @@ class ExpTerm(BaseTerm):
     def __attrs_post_init__(self):
         with mp.workdps(MPMATH_DPS):
             tau = mp.mpf(self.tau)
-            self.sde_theta = mp.matrix([[-1 / tau]])
-            self.b = mp.matrix([[self.a0 / (2 * tau**2)]])
-        self.coeffs = _block_average_coeffs(self.sde_theta, self.b)
+            sde_theta = mp.matrix([[-1 / tau]])
+            b = mp.matrix([[self.a0 / (2 * tau**2)]])
+        # The class is frozen, so the derived fields can only be set with object.__setattr__.
+        object.__setattr__(self, "sde_theta", sde_theta)
+        object.__setattr__(self, "b", b)
+        object.__setattr__(self, "coeffs", _block_average_coeffs(sde_theta, b))
 
     @property
     def typst(self) -> str:
@@ -587,7 +593,7 @@ class ExpTerm(BaseTerm):
         return coeffs.g * start_states + coeffs.k * noise + block_noise
 
 
-@attrs.define
+@attrs.frozen
 class WhiteTerm(BaseTerm):
     @property
     def typst(self) -> str:
@@ -766,7 +772,7 @@ def compute_t90(
     )
 
 
-@attrs.define
+@attrs.frozen
 class KernelSummary:
     """Container class holding the grid-independent properties of a covariance kernel.
 
