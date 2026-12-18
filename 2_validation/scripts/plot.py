@@ -148,7 +148,7 @@ def plot_acf_consist(ax_p, ax_hist, npz, ylabel, legend):
 def plot_codec(ax, npz, xlabel, ylabel):
     data = np.load(npz)
     resolutions = data["resolutions"]
-    rmse_float_an_per_seed = data["rmse_float_an_per_seed"]
+    rmse_float_expected_per_seed = data["rmse_float_expected_per_seed"]
     rmse_codec_float_per_seed = data["rmse_codec_float_per_seed"]
     rmse_codec_float = rmse_codec_float_per_seed.mean(axis=1)
 
@@ -164,18 +164,18 @@ def plot_codec(ax, npz, xlabel, ylabel):
     if xlabel:
         ax.set_xlabel(r"Codec resolution $R$")
     if ylabel:
-        ax.set_ylabel(r"$\mathrm{RMSE}(\bar{C}^{(R)}_{\text{codec}}, \bar{C}_{\text{float}})$")
+        ax.set_ylabel(r"$\mathrm{RMSE}(\hat{C}_z^{(R)}, \hat{C}_z^{\text{float}})$")
     ax.set_xticks(resolutions)
     ax.set_xticklabels([f"$2^{{{int(np.log2(r))}}}$" for r in resolutions])
 
-    rmse_float_an = rmse_float_an_per_seed.mean()
-    power10 = int(np.floor(np.log10(rmse_float_an)))
-    coeff = rmse_float_an / 10**power10
+    rmse_float_expected = rmse_float_expected_per_seed.mean()
+    power10 = int(np.floor(np.log10(rmse_float_expected)))
+    coeff = rmse_float_expected / 10**power10
     ax.text(
         0.98,
         0.9,
         (
-            rf"$\mathrm{{RMSE}}(\bar{{C}}_{{\text{{float}}}}, C_{{\text{{an}}}}) "
+            rf"$\mathrm{{RMSE}}(\hat{{C}}_z^{{\text{{float}}}}, C_z) "
             rf"\approx {coeff:.2f} \times 10^{{{power10}}}$"
         ),
         transform=ax.transAxes,
