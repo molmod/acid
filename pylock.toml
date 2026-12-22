@@ -682,13 +682,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/e6/99/d27cfc9518f49e4cb
 wheels = [{ url = "https://files.pythonhosted.org/packages/2d/6a/8a9ac7d5e2f7cf53c459bfef90ebc17a2f8cd54b665af96799d4c534840e/nodeenv-1.12.0-py3-none-any.whl", upload-time = 2026-10-31T19:03:17Z, size = 39442, hashes = { sha256 = "80644d65c10cc2be12e3e4b54b3367ff288c7ad24ae75c2dcc65454fc7449d4d" } }]
 
 [[packages]]
-name = "numdifftools"
-version = "0.11.2"
-index = "https://pypi.org/simple"
-sdist = { url = "https://files.pythonhosted.org/packages/c9/9a/cffaad9e8443d4e04f89f44b8ceb3a6886d6fb529737e6dacc0d2d70fbe0/numdifftools-0.11.2.tar.gz", upload-time = 2026-10-25T23:11:52Z, size = 82603, hashes = { sha256 = "0508bbcea72f4706d8f4d518812bec11949d75bd0656047777d4e36357322344" } }
-wheels = [{ url = "https://files.pythonhosted.org/packages/ce/7c/9f48699da472a5c5141bdf3f52ae1767a8cee76abfe8f5169705db58a734/numdifftools-0.11.2-py3-none-any.whl", upload-time = 2026-10-25T23:11:50Z, size = 97817, hashes = { sha256 = "1281419f8c63068bc41a0c8b1b52cd644582621f4208e61cbf80eaed5591585f" } }]
-
-[[packages]]
 name = "numpy"
 version = "2.5.4"
 index = "https://pypi.org/simple"

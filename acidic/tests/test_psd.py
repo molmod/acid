@@ -2,7 +2,11 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0 OR LGPL-3.0-or-later
 """Unit tests for the PSD computations of the Exp, SHO, and Power-law kernels.
 
-All tests check whether the PSD can be obtained using the FT of the ACF.
+All tests check whether the PSD can be obtained using the Fourier transform of the ACF.
+Both the analytical PSD and the reference Fourier transform are evaluated with mpmath,
+and must agree to within a tolerance far below the rounding error of double precision.
+The test therefore also detects any leakage of double-precision arithmetic
+into the analytical PSD evaluation.
 """
 
 from functools import partial
@@ -12,6 +16,16 @@ import numpy as np
 import pytest
 
 from acidic.kernels import ExpTerm, PowTerm, SHOTerm
+
+TERMS = {
+    "exp": ExpTerm(1.2, 5.0),
+    "sho-overdamped": SHOTerm(0.9, 0.35, 0.1),
+    "sho-critical": SHOTerm(1.0, 0.03, 0.5),
+    "sho-underdamped": SHOTerm(1.0, 0.03, 1.4),
+    "pow": PowTerm(1.0, 1.5, 3.0),
+}
+DPS = 30
+TOL = 1e-25
 
 
 def compute_quadosc_psd(freqs, acf):
@@ -26,41 +40,10 @@ def compute_quadosc_psd(freqs, acf):
     ]
 
 
-def test_exp_psd():
-    exp = ExpTerm(1.2, 5.0)
+@pytest.mark.parametrize("term", TERMS.values(), ids=TERMS.keys())
+def test_psd(term):
     freqs = np.linspace(0.1, 10.0, 20)
-    psd_num = compute_quadosc_psd(freqs, partial(exp.compute_acf, ml=mp))
-    psd_analytic = exp.compute_psd(freqs, ml=mp)
-    assert psd_analytic == pytest.approx(psd_num, rel=1e-15)
-
-
-@pytest.mark.parametrize(
-    ("a0", "f0", "q"),
-    [
-        (1.2, 0.15, 0.2),  # overdamped
-        (1.2, 0.04, 0.5),  # critically damped
-        (1.2, 0.03, 1.4),  # underdamped
-    ],
-)
-def test_sho_psd(a0, f0, q):
-    sho = SHOTerm(a0, f0, q)
-    freqs = np.linspace(0.1, 10.0, 20)
-    psd_num = compute_quadosc_psd(freqs, partial(sho.compute_acf, ml=mp))
-    psd_analytic = sho.compute_psd(freqs, ml=mp)
-    assert psd_analytic == pytest.approx(psd_num, rel=1e-15)
-
-
-@pytest.mark.parametrize(
-    ("a0", "alpha", "theta"),
-    [
-        (1.2, 1.5, 0.2),
-        (1.2, 1.5, 0.5),
-        (1.2, 1.5, 1.0),
-    ],
-)
-def test_pow_psd(a0, alpha, theta):
-    power = PowTerm(a0, alpha, theta)
-    freqs = np.linspace(0.1, 10.0, 20)
-    psd_num = compute_quadosc_psd(freqs, partial(power.compute_acf, ml=mp))
-    psd_analytic = power.compute_psd(freqs, ml=mp)
-    assert psd_analytic == pytest.approx(psd_num, rel=1e-15)
+    with mp.workdps(DPS):
+        psd_num = compute_quadosc_psd(freqs, partial(term.compute_acf, ml=mp))
+        psd_analytic = term.compute_psd(freqs, ml=mp)
+        assert psd_analytic == pytest.approx(psd_num, rel=TOL, abs=0)

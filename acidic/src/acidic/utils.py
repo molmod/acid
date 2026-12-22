@@ -121,6 +121,29 @@ def compute_amplitudes(sequences: NDArray[float], timestep: float = 1.0) -> NDAr
     return timestep * (abs(np.fft.rfft(sequences, axis=1)) ** 2).sum(axis=0) / (nstep * nindep)
 
 
+def compute_expected_amplitudes(acf: NDArray[float]) -> NDArray[float]:
+    r"""Compute the expected amplitudes of sequences with a given ACF.
+
+    Parameters
+    ----------
+    acf
+        The ACF at the time lags :math:`0, \ldots, N - 1`,
+        where :math:`N` is the number of time steps in the sequences.
+
+    Returns
+    -------
+    amplitudes
+        The expected amplitudes at the frequencies ``np.fft.rfftfreq(N)``.
+    """
+    nstep = len(acf)
+    # The expected amplitudes are the Fourier transform of the ACF with weights 1 - |m| / N,
+    # for the lags m = -(N - 1), ..., N - 1. The FFT is periodic in N,
+    # so the negative lag -m is added to the lag N - m.
+    acf_wrapped = acf * np.arange(nstep, 0, -1) / nstep
+    acf_wrapped[1:] += acf_wrapped[:0:-1]
+    return np.fft.rfft(acf_wrapped).real
+
+
 def compute_acfs(sequences: NDArray[float]) -> NDArray[float]:
     """
     Compute the autocorrelation function (ACF) from a batch of sequences.

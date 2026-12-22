@@ -74,7 +74,7 @@ def run(
 ):
     mpl.rc_file(path_mplrc)
     fig1, axs1 = plt.subplots(8, 3, figsize=(7, 10))
-    fig2, axs2 = plt.subplots(4, 3, figsize=(7, 10), sharex=True)
+    fig2, axs2 = plt.subplots(4, 3, figsize=(7, 10), sharex=True, sharey=True)
 
     for i, path_acf_npz in enumerate(paths_acf_consist_npz):
         row = i // 3
@@ -148,34 +148,36 @@ def plot_acf_consist(ax_p, ax_hist, npz, ylabel, legend):
 def plot_codec(ax, npz, xlabel, ylabel):
     data = np.load(npz)
     resolutions = data["resolutions"]
-    rmse_raw_per_seed = data["rmse_raw_per_seed"]
-    rmse_codec_per_seed = data["rmse_codec_per_seed"]
-    rmses_codec = rmse_codec_per_seed.mean(axis=1)
+    rmse_float_expected_per_seed = data["rmse_float_expected_per_seed"]
+    rmse_codec_float_per_seed = data["rmse_codec_float_per_seed"]
+    rmse_codec_float = np.sqrt((rmse_codec_float_per_seed**2).mean(axis=1))
 
     # Production resolution (uint16)
     production_resolution = 2**16
     prod_idx = list(resolutions).index(production_resolution)
 
-    ax.plot(resolutions, rmses_codec, marker="o", markersize=4, linewidth=1, color="k")
-    ax.plot(production_resolution, rmses_codec[prod_idx], marker="o", markersize=4, color="r")
+    ax.plot(resolutions, rmse_codec_float, marker="o", markersize=4, linewidth=1, color="k")
+    ax.plot(production_resolution, rmse_codec_float[prod_idx], marker="o", markersize=4, color="r")
     ax.set_title(npz.stem.split("_")[0])
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
+    # Only the decades are labeled, so that the tick labels do not overlap.
+    ax.yaxis.set_minor_formatter(mpl.ticker.NullFormatter())
     if xlabel:
-        ax.set_xlabel(r"Encoding resolution $R$")
+        ax.set_xlabel(r"Codec resolution $R$")
     if ylabel:
-        ax.set_ylabel(r"$\mathrm{RMSE}(\bar{C}^{(R)}_{\text{codec}}, \bar{C}_{\text{float}})$")
+        ax.set_ylabel(r"$\mathrm{RMSE}(\hat{C}{}_z^{(R)}, \hat{C}{}_z^{\text{float}})$")
     ax.set_xticks(resolutions)
     ax.set_xticklabels([f"$2^{{{int(np.log2(r))}}}$" for r in resolutions])
 
-    rmse_baseline = rmse_raw_per_seed.mean()
-    power10 = int(np.floor(np.log10(rmse_baseline)))
-    coeff = rmse_baseline / 10**power10
+    rmse_float_expected = np.sqrt((rmse_float_expected_per_seed**2).mean())
+    power10 = int(np.floor(np.log10(rmse_float_expected)))
+    coeff = rmse_float_expected / 10**power10
     ax.text(
         0.98,
         0.9,
         (
-            rf"$\mathrm{{RMSE}}(\bar{{C}}_{{\text{{float}}}}, C_{{\text{{ref}}}}) "
+            rf"$\mathrm{{RMSE}}(\hat{{C}}{{}}_z^{{\text{{float}}}}, C_z) "
             rf"\approx {coeff:.2f} \times 10^{{{power10}}}$"
         ),
         transform=ax.transAxes,
