@@ -142,12 +142,14 @@ def _solve_lyapunov_mp(theta: mp.matrix, b: mp.matrix) -> mp.matrix:
         The stationary covariance :math:`M_\infty` of the state.
     """
     dim = theta.rows
-    theta_obj = np.array(theta.tolist(), dtype=object)
-    eye_obj = np.array(mp.eye(dim).tolist(), dtype=object)
-    kron_sum = np.kron(theta_obj, eye_obj) + np.kron(eye_obj, theta_obj)
-    rhs = mp.matrix([-2 * b[i, j] for i in range(dim) for j in range(dim)])
-    vec_covar = mp.lu_solve(mp.matrix(kron_sum.tolist()), rhs)
-    return mp.matrix([[vec_covar[i * dim + j] for j in range(dim)] for i in range(dim)])
+    theta_obj = np.asarray(theta, dtype=object)
+    eye_obj = np.eye(dim, dtype=object)
+    # The equation is solved as (I ⊗ Theta + Theta ⊗ I) vec(M) = -2 vec(B),
+    # where vec stacks the columns of a matrix (column-major).
+    kron_sum = np.kron(eye_obj, theta_obj) + np.kron(theta_obj, eye_obj)
+    rhs = mp.matrix(-2 * np.asarray(b, dtype=object).ravel(order="F"))
+    vec_covar = mp.lu_solve(mp.matrix(kron_sum), rhs)
+    return mp.matrix(np.asarray(vec_covar, dtype=object).reshape(dim, dim, order="F"))
 
 
 @attrs.frozen
@@ -238,12 +240,12 @@ def _block_average_coeffs(theta: mp.matrix, b: mp.matrix) -> _BlockAverageCoeffs
         block_noise_var = covar_zz - (covar_zx_row @ k_col)[0, 0]
 
         return _BlockAverageCoeffs(
-            g=np.array([float(matexp_int[0, j]) for j in range(dim)]),
-            k=np.array([float(k_col[j]) for j in range(dim)]),
+            g=np.asarray(matexp_int, dtype=float)[0],
+            k=np.asarray(k_col, dtype=float)[:, 0],
             block_noise_var=float(block_noise_var),
-            matexp=np.array(matexp.tolist(), dtype=float),
-            stat_covar=np.array(stat_covar.tolist(), dtype=float),
-            step_covar=np.array(step_covar.tolist(), dtype=float),
+            matexp=np.asarray(matexp, dtype=float),
+            stat_covar=np.asarray(stat_covar, dtype=float),
+            step_covar=np.asarray(step_covar, dtype=float),
         )
 
 
