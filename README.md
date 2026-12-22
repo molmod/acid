@@ -237,34 +237,50 @@ to make a new release on GitHub and Zenodo:
 - Update `CHANGELOG.md` with a new version section.
   Double check the changes since the last release.
 
-- Update the version number in `3_zenodo/sync_zenodo.yaml` and `pyproject.toml`,
+- Increment the version number in `3_zenodo/sync_zenodo.yaml` and `pyproject.toml`,
   and run `uv lock` to update `uv.lock` accordingly.
 
-- Upload a draft release to Zenodo by running
+- Create a
+  [personal access token on zenodo.org](https://zenodo.org/account/settings/applications/)
+  with scopes `deposit:write` and `deposit:actions`.
+  Store it in `~/.zenodo-token` and make it readable only by you:
 
   ```bash
+  chmod 600 ~/.zenodo-token
+  ```
+
+- Upload a draft release to Zenodo by running the following commands:
+
+  ```bash
+  export STEPUP_DATA_ZENODO_TOKEN=$(< ~/.zenodo-token)
   (cd 3_zenodo/; sbatch job.sh)
   ```
 
-- Visit the dataset page on Zenodo and click on "New version".
+- Visit the draft dataset page on [Zenodo](https://zenodo.org/).
   The files and metadata will already be present due to the previous step.
   Request the DOI for the new draft and add this information to `CHANGELOG.md`.
 
 - Commit all changes to Git and run `git tag` with the new version number.
 
-- Recompile the PDF file with the dataset description to include the Git hash in the PDF frontmatter:
+- Recompile `overview.pdf` and `validation.pdf` so they include the Git hash in the frontmatter:
 
   ```bash
   (cd 1_dataset/; sbatch job.sh)
+  # Wait for the dataset job to complete.
+  (cd 2_validation/; sbatch job.sh)
   ```
 
 - Sync your local data one last time with Zenodo:
 
   ```bash
+  export STEPUP_DATA_ZENODO_TOKEN=$(< ~/.zenodo-token)
   (cd 3_zenodo/; sbatch job.sh)
   ```
 
-- Log in to <https://zenodo.org/>, go to your draft release,
+- Log in to [Zenodo](https://zenodo.org/), go to your draft release,
   check that all files have been uploaded correctly, and publish the release.
 
 - Push your commits and tags to GitHub.
+
+- If you do not expect to upload another version in the near future,
+  it is recommended to remove `~/.zenodo-token`.
