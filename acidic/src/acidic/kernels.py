@@ -747,8 +747,8 @@ def compute_t90(
         msd = sum(term.compute_msd(lags, ml=mp) for term in nonwhite_terms)
         # The ACF integral up to lag n is MSD(n + 1) - MSD(n), for n = 0, ..., tmax.
         acint = (msd[1:] - msd[:-1]).astype(float)
-        # The ACF integral is the same for the block averages and the continuous-time process.
-        acint_target = float(compute_model_psd(nonwhite_terms, 0.0, ml=mp))
+    # The ACF integral of the block averages equals that of the terms, which is the sum of their A0.
+    acint_target = sum(term.a0 for term in nonwhite_terms)
     frac = acint / acint_target
 
     outside_band = np.abs(frac - 1.0) > tol
@@ -822,8 +822,9 @@ def summarize(terms: list[BaseTerm]) -> KernelSummary:
         including its Typst and LaTeX equations.
     """
     nonwhite_terms = [term for term in terms if not isinstance(term, WhiteTerm)]
+    # The ACF integral of each term is its amplitude A0.
+    acint = sum(term.a0 for term in terms)
     with mp.workdps(MPMATH_DPS):
-        acint = float(compute_model_psd(terms, 0.0, ml=mp))
         # The variance of the block averages is the MSD at lag one.
         var = float(sum(term.compute_msd(1.0, ml=mp) for term in terms))
 
