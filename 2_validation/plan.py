@@ -8,7 +8,7 @@ See README.md for instructions on how to run this workflow.
 
 from path import Path
 from stepup.core.api import loadns, run, shq, static
-from stepup.reprep.api import compile_typst
+from stepup.report.api import compile_typst
 
 # Write Git information to text file for inclusion in documents.
 run(
@@ -93,11 +93,10 @@ run(
 
 compile_typst(
     "validation.typ",
-    inp="output/stationarity.csv",
-    sysinp={
+    sys_input_paths={
         "official_settings": dataset_path / "settings.json",
         "used_settings": settings_path,
         "stationarity": "output/stationarity.csv",
     },
-    typst_args=["--root=../"],
+    path_root="../",
 )
