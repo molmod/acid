@@ -35,7 +35,8 @@ def test_array_equals_scalars(term, method, ml):
     compute = getattr(term, method)
     # In the following, the array is passed by name ("freqs" or "times")
     # and the scalars by position, so both ways of calling are covered.
-    # With NumPy, ml is omitted in the array call, so the default value is covered as well.
+    # Similarly, the ml parameter is covered both with its default value
+    # and with explicit assignment.
     name = "freqs" if method == "compute_psd" else "times"
     if isinstance(term, WhiteTerm) and method == "compute_acf":
         # The ACF of white noise is a Dirac delta, which cannot be evaluated.

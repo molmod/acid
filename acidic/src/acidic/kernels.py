@@ -670,6 +670,7 @@ def compute(
         # At lag 0, the second difference is MSD(1), because MSD(-1) = MSD(1) and MSD(0) = 0.
         acf = np.concatenate(([msd[1]], (msd[2:] - 2 * msd[1:-1] + msd[:-2]) / 2)).astype(float)
         msd = msd[:-1].astype(float)
+    # The FFT in double precision may add noise to very small high-frequency amplitudes.
     psd = compute_expected_amplitudes(acf)
     return psd, acf, msd
 
