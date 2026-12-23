@@ -31,13 +31,13 @@ In ACID 1 releases, the validation of STACIE with ACID was included in this repo
 As of ACID 2, the validation results are released separately in a different repository:
 <https://github.com/molmod/acid-test>.
 
-A description, the full data and and an archived copy of this repository can be found on Zenodo:
+A description, the full data and an archived copy of this repository can be found on Zenodo:
 [10.5281/zenodo.15722902](https://doi.org/10.5281/zenodo.15722902).
 
 ## License
 
 The copyright disclaimer and license conditions are specified at the beginning of each file in the repository,
-or, when the header cannot be edited, in the `RESUSE.toml` file.
+or, when the header cannot be edited, in the `REUSE.toml` file.
 
 In summary, the majority of the files in this repository are licensed under
 the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0).
@@ -93,21 +93,23 @@ The Python code shared by these workflows is organized as a separate package,
 [`acidic/`](acidic/) (ACID Internal Components).
 It is developed specifically for the ACID dataset but it can also be installed separately.
 
-## How to Run the Workflows
+## How to Regenerate the Data
 
 As of ACID 2, the full dataset is stored on Zenodo.
-You can regenerate it from scratch, if you prefer not to download the pre-generated version, by following the instructions below.
+You can regenerate it from scratch, if you prefer not to download the pre-generated version,
+by following the instructions below.
 
 The workflow in this repository can be executed on a compute cluster
 that supports [SLURM](https://slurm.schedmd.com/) job scheduling,
 or on a local machine with sufficient resources.
 All results on Zenodo were generated on an `x86_64` Linux system, the Tier2 VSC compute cluster Donphan.
-For development, the software environment can also be set up on macOS (Apple Silicon).
+
+The software environment can also be set up on macOS (Apple Silicon).
 Note that time series generated on macOS are not guaranteed to be identical to those on Linux,
 due to differences in floating-point arithmetic and numerical libraries.
 They are, however, equally valid samples of the same stochastic processes.
 
-### Setting up the software environment
+### Setting Up the Software Environment
 
 The software environment is defined in `pyproject.toml`,
 and the exact versions of all Python packages are pinned in `uv.lock`.
@@ -134,7 +136,7 @@ It also installs the [Typst](https://typst.app/) compiler in `.venv/bin`.
 Everything is installed in the `.venv` directory, including the uv cache,
 so you can remove it and run `setup.sh` again to start from scratch.
 
-### Activating the environment
+### Activating the Environment
 
 The `setup.sh` script creates three ways to activate the environment:
 
@@ -158,10 +160,7 @@ because the environment also sets
 `TYPST_IGNORE_SYSTEM_FONTS`, so that Typst only uses its built-in fonts,
 and `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR`, so that uv keeps its files in `.venv`.
 
-If you use a VSCode Tunnel, first activate the environment in a terminal,
-and then start the tunnel from that terminal, so it inherits the environment variables.
-
-### Running the workflows
+### Running the Workflows
 
 After the environment has been created, there are two ways to regenerate the data:
 
@@ -175,107 +174,6 @@ After the environment has been created, there are two ways to regenerate the dat
 
 1. On a local machine, you can activate the environment yourself and run `sb` or `stepup build`.
 
-### Updating the software environment
-
-The environment is managed with [uv](https://docs.astral.sh/uv/).
-After activating the environment, the following commands are useful:
-
-```bash
-uv add somepackage     # Add a new package to the environment
-uv remove somepackage  # Remove a package from the environment
-uv lock --upgrade      # Upgrade all packages to their latest versions
-uv sync --locked       # Make the environment match uv.lock, e.g. after a git pull
-```
-
-The first three commands update `pyproject.toml` and/or `uv.lock`.
-The pre-commit hook (see below) regenerates `pylock.toml` from `uv.lock`.
-Commit these files to Git, so that others get exactly the same package versions.
-The supported platforms are listed under `required-environments` in `pyproject.toml`,
-so that `uv lock` only selects package versions with wheels for all of them.
-
-The Python, uv and Typst versions are set at the beginning of `setup.sh`:
-
-- To change the Python version, update `PYTHON_VERSION` in `setup.sh`.
-  For a new minor version (e.g. 3.15), also update `requires-python` in `pyproject.toml`
-  and run `uv lock`.
-  Then remove `.venv` and run `setup.sh` again.
-- To upgrade uv, change `UV_VERSION` and the `UV_SHA256` checksums of both platforms in `setup.sh`,
-  and the `rev` of `uv-pre-commit` in `.pre-commit-config.yaml`.
-  Then run `setup.sh` again.
-  The SHA256 checksums are listed in `uv-x86_64-unknown-linux-musl.tar.gz.sha256`
-  and `uv-aarch64-apple-darwin.tar.gz.sha256`
-  on the [uv releases page](https://github.com/astral-sh/uv/releases).
-- To upgrade Typst, change `TYPST_VERSION` and the `TYPST_SHA256` checksums of both platforms
-  in `setup.sh` and run it again.
-  The SHA256 checksums are listed next to `typst-x86_64-unknown-linux-musl.tar.xz`
-  and `typst-aarch64-apple-darwin.tar.xz`
-  on the [Typst releases page](https://github.com/typst/typst/releases).
-
-All documents and figures use only the fonts that come with Typst and Matplotlib,
-so no fonts need to be installed on the system.
-For Typst, this is enforced by `TYPST_IGNORE_SYSTEM_FONTS` in the activated environment.
-
-## How to Work With This Git Repository
-
-Please, follow these guidelines to make clean commits to this repository:
-
-1. Set up the software environment as explained above.
-   It includes [pre-commit](https://pre-commit.com/).
-1. Install the pre-commit hook by running `pre-commit install` in the root directory of this repository.
-1. Update the file `CHANGELOG.md` to describe changes.
-   If you make changes to the `acidic/` package, update its `CHANGELOG.md` instead,
-   and if those changes affect the generated dataset, also update the top-level `CHANGELOG.md`.
-1. Use `git commit` as you normally would.
-
-With the environment activated,
-the unit tests in `acidic/tests/` can be run with `pytest`
-in the root directory of this repository.
-
-## How to Make a New Release
-
-After having updated actual contents of the dataset, the following steps are needed
-to make a new release on GitHub and Zenodo:
-
-- Update `CHANGELOG.md` with a new version section.
-  Double check the changes since the last release.
-
-- Increment the version number in `3_zenodo/sync_zenodo.yaml` and `pyproject.toml`,
-  and run `uv lock` to update `uv.lock` accordingly.
-
-- Create a
-  [personal access token on zenodo.org](https://zenodo.org/account/settings/applications/)
-  with scopes `deposit:write` and `deposit:actions`.
-  Store it in `~/.zenodo-token` and make it readable only by you:
-
-  ```bash
-  chmod 600 ~/.zenodo-token
-  ```
-
-- Upload a draft release to Zenodo by running the workflow with the token:
-
-  ```bash
-  sbatch job.sh ~/.zenodo-token
-  ```
-
-- Visit the draft dataset page on [Zenodo](https://zenodo.org/).
-  The files and metadata will already be present due to the previous step.
-  Request the DOI for the new draft and add this information to `CHANGELOG.md`.
-
-- Commit all changes to Git and run `git tag` with the new version number.
-
-- Rerun the workflow to ensure that the frontmatter of `overview.pdf` and `validation.pdf`
-  is updated with the final Git hash:
-
-  ```bash
-  sbatch job.sh ~/.zenodo-token
-  ```
-
-  This also uploads the updated PDFs to Zenodo.
-
-- Log in to [Zenodo](https://zenodo.org/), go to your draft release,
-  check that all files have been uploaded correctly, and publish the release.
-
-- Push your commits and tags to GitHub.
-
-- If you do not expect to upload another version in the near future,
-  it is recommended to remove `~/.zenodo-token`.
+Recomputing the full dataset takes a few hours.
+If you would rather experiment with a smaller version of the dataset,
+which builds in a few minutes, follow the instructions in [`CONTRIBUTING.md`](CONTRIBUTING.md).
