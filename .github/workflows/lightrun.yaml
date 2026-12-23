@@ -23,6 +23,7 @@ on:
       - matplotlibrc
       - plan.py
       - pyproject.toml
+      - settings.json
       - setup.sh
       - uv.lock
       - .github/scripts/extract_local_settings.py

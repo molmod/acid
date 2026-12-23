@@ -32,7 +32,7 @@ archive_paths = [
 make_inventory("sync_zenodo_inventory.jsonl", paths=archive_paths)
 
 # Perform the upload if the token is set and the configuration is the official one.
-official_settings = loadns("../1_dataset/settings.json")
+official_settings = loadns("../settings.json")
 static("zenodo_description.md", "sync_zenodo.yaml")
 if official_settings == used_settings:
     # Only schedule the sync step with official settings.

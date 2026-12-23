@@ -14,13 +14,13 @@ static("scripts/", "validation.typ", "references.bib")
 acf_consist_paths = []
 stat_paths = []
 codec_paths = []
-settings_path = "../1_dataset/output/settings.json"
-settings = loadns(settings_path)
+used_settings_path = "../1_dataset/output/settings.json"
+settings = loadns(used_settings_path)
 for kernel in settings.kernels:
     paths_inp = [
         f"../1_dataset/output/{kernel}.zip",
         "../1_dataset/output/codec.zip",
-        settings_path,
+        used_settings_path,
     ]
     run(
         f"./scripts/check_acf_consistency.py {shq(paths_inp)} output/{kernel}_acf_consist.npz",
@@ -67,8 +67,8 @@ run(
 compile_typst(
     "validation.typ",
     sys_input_paths={
-        "official_settings": "../1_dataset/settings.json",
-        "used_settings": settings_path,
+        "official_settings": "../settings.json",
+        "used_settings": used_settings_path,
         "stationarity": "output/stationarity.csv",
     },
     path_root="../",

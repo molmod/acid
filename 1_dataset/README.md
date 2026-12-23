@@ -17,13 +17,13 @@ and the compiled PDF (`overview.pdf`) is available as a release artifact of this
 For development and testing, e.g. on a laptop,
 it can be convenient to generate a lighter version of the dataset.
 To facilitate such local development, you can create a file `local-settings.json`
-in this directory (`1_dataset/`), next to `settings.json`.
+in the top-level directory, next to `settings.json`.
 Unlike `settings.json`, which is part of the Git repository, `local-settings.json` is ignored by Git.
 If `local-settings.json` is present,
-the workflow `1_dataset/plan.py` copies it to `output/settings.json`,
+the workflow `plan.py` copies it to `output/settings.json`,
 instead of using the official `settings.json`.
 
-The consistency between `1_dataset/settings.json` and `1_dataset/output/settings.json`
+The consistency between `settings.json` and `1_dataset/output/settings.json`
 is used throughout the repository to check if the settings match the official ones.
 The PDFs will contain a warning in the footer when using local settings,
 and the `3_zenodo` workflow fails with an error if the `STEPUP_DATA_ZENODO_TOKEN` is set.

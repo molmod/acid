@@ -19,7 +19,7 @@ def main():
     if len(blocks) != 1:
         raise ValueError(f"Expected exactly one JSON block in the README, found {len(blocks)}.")
     json.loads(blocks[0])  # Fail early if the block is not valid JSON.
-    Path("1_dataset/local-settings.json").write_text(blocks[0])
+    Path("local-settings.json").write_text(blocks[0])
 
 
 if __name__ == "__main__":

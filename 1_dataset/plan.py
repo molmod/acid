@@ -6,31 +6,17 @@
 See README.md for instructions on how to run this workflow.
 """
 
-from stepup.core.api import copy, glob, hold, loadns, run, shq, static
+from stepup.core.api import hold, loadns, run, shq, static
 from stepup.report.api import compile_typst
 
 # Declare static files
-path_settings = "local-settings.json" if glob("local-settings.json") else "settings.json"
-static(
-    "overview.typ",
-    "references.bib",
-    "settings.json",
-    "kernels/",
-    "scripts/",
-    path_settings,
-)
-
-# Select the settings file.
-copy(path_settings, "output/settings.json")
+static("overview.typ", "references.bib", "kernels/", "scripts/")
 
 # Generate codec.
-run(
-    "./scripts/generate_lookup.py output/codec.zip",
-    out="output/codec.zip",
-)
+run("./scripts/generate_lookup.py output/codec.zip", out="output/codec.zip")
 
 # Generate all ZIP files
-settings = loadns(path_settings)
+settings = loadns("output/settings.json")
 generate_inp = ["output/codec.zip", "output/settings.json"]
 with hold():
     # Holding back the steps until they are all declared, so the slowest steps are run first.
@@ -67,7 +53,7 @@ run(f"./scripts/plot.py {shq(plot_inp)} {shq(plot_out)}", inp=plot_inp, out=plot
 compile_typst(
     "overview.typ",
     sys_input_paths={
-        "official_settings": "settings.json",
+        "official_settings": "../settings.json",
         "used_settings": "output/settings.json",
         "kernels": "output/kernels.csv",
     },
