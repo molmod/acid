@@ -167,13 +167,13 @@ After the environment has been created, there are two ways to regenerate the dat
 
 1. On an HPC, you can submit the `job.sh` script:
 
-```bash
-sbatch job.sh
-```
+   ```bash
+   sbatch job.sh
+   ```
 
-This job script loads the `acid` module with LMod.
+   This job script loads the `acid` module with LMod.
 
-2. On a local machine, you can activate the environment yourself and run `sb` or `stepup build`.
+1. On a local machine, you can activate the environment yourself and run `sb` or `stepup build`.
 
 ### Updating the software environment
 
