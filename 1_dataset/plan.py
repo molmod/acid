@@ -3,59 +3,24 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0 OR LGPL-3.0-or-later
 """Definition of the StepUp workflow to rebuild the ACID dataset.
 
-See README.md for instructions on how to run this workflow.
+See the top-level README.md for instructions on how to run this workflow.
 """
 
-from path import Path
-from stepup.core.api import copy, glob, hold, loadns, run, shq, static
+from stepup.core.api import hold, loadns, run, shq, static
 from stepup.report.api import compile_typst
 
-# Write Git information to text file for inclusion in documents.
-run(
-    "git describe --tags --match 'v*' > git-version.txt",
-    shell=True,
-    out="git-version.txt",
-    recheck=True,
-)
-run(
-    "git log -n1 --pretty='format:(%cs %h)' > git-date.txt",
-    shell=True,
-    out="git-date.txt",
-    recheck=True,
-)
-
 # Declare static files
-static(
-    "overview.typ",
-    "references.bib",
-    "settings.json",
-    "../matplotlibrc",
-    "kernels/",
-    "../acidic/",
-    "scripts/",
-)
-
-# Select the settings file.
-if glob("local-settings.json"):
-    path_settings = "local-settings.json"
-    static(path_settings)
-else:
-    path_settings = "settings.json"
-copy(path_settings, "output/settings.json")
+static("overview.typ", "references.bib", "kernels/", "scripts/")
 
 # Generate codec.
-run(
-    "./scripts/generate_lookup.py output/codec.zip",
-    out="output/codec.zip",
-)
+run("./scripts/generate_lookup.py output/codec.zip", out="output/codec.zip")
 
 # Generate all ZIP files
-zip_paths = []
-settings = loadns(path_settings, do_amend=True)
+settings = loadns("output/settings.json")
+generate_inp = ["output/codec.zip", "output/settings.json"]
 with hold():
     # Holding back the steps until they are all declared, so the slowest steps are run first.
     for kernel in settings.kernels:
-        generate_inp = ["output/codec.zip", "output/settings.json"]
         run(
             f"./scripts/generate.py {shq(generate_inp)} {kernel} output/{kernel}.zip",
             inp=generate_inp,
@@ -64,7 +29,6 @@ with hold():
             # Later, actual timings are used.
             duration=2 if "pow" in kernel else 1,
         )
-        zip_paths.append(Path(f"output/{kernel}.zip"))
 
 # Generate summary plots, table and report.
 run(
@@ -73,7 +37,12 @@ run(
     out="output/kernels.csv",
 )
 
-plot_inp = ["../matplotlibrc", "output/codec.zip", "output/settings.json", *zip_paths]
+plot_inp = [
+    "../matplotlibrc",
+    "output/codec.zip",
+    "output/settings.json",
+    *[f"output/{kernel}.zip" for kernel in settings.kernels],
+]
 plot_out = [
     "output/plot_seqs.svg",
     "output/plot_acs.svg",
@@ -84,8 +53,9 @@ run(f"./scripts/plot.py {shq(plot_inp)} {shq(plot_out)}", inp=plot_inp, out=plot
 compile_typst(
     "overview.typ",
     sys_input_paths={
-        "official_settings": "settings.json",
+        "official_settings": "../settings.json",
         "used_settings": "output/settings.json",
         "kernels": "output/kernels.csv",
     },
+    path_root="../",
 )

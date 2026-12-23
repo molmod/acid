@@ -79,22 +79,26 @@ If you use this dataset in your research, please cite the following publication:
 
 ## Overview
 
-This repository consists of three parts:
+The workflow in this repository is defined in the top-level [`plan.py`](plan.py) file
+and consists of three parts:
 
-1. [`1_dataset/`](1_dataset/):
-   A workflow to generate the ACID 2 dataset.
-1. [`2_validation/`](2_validation/):
-   A workflow to validate the generated dataset.
-1. [`3_zenodo/`](3_zenodo/):
-   A workflow to package and upload the generated data to Zenodo.
+1. [`1_dataset/`](1_dataset/)
+   generates the ACID 2 dataset.
+1. [`2_validation/`](2_validation/)
+   validates the generated dataset.
+1. [`3_zenodo/`](3_zenodo/)
+   packages and uploads the generated data to Zenodo.
 
 The Python code shared by these workflows is organized as a separate package,
-[`acidic/`](acidic/) (ACID Internal Components),
-which is developed in this repository and can also be installed on its own.
+[`acidic/`](acidic/) (ACID Internal Components).
+It is developed specifically for the ACID dataset but it can also be installed separately.
 
 ## How to Run the Workflows
 
-The workflows in this repository can be executed on a compute cluster
+As of ACID 2, the full dataset is stored on Zenodo.
+You can regenerate it from scratch, if you prefer not to download the pre-generated version, by following the instructions below.
+
+The workflow in this repository can be executed on a compute cluster
 that supports [SLURM](https://slurm.schedmd.com/) job scheduling,
 or on a local machine with sufficient resources.
 All results on Zenodo were generated on an `x86_64` Linux system, the Tier2 VSC compute cluster Donphan.
@@ -151,7 +155,6 @@ The `setup.sh` script creates three ways to activate the environment:
 
 Running only `source .venv/bin/activate` is not sufficient,
 because the environment also sets
-`STEPUP_PATH_FILTER`, so that StepUp reruns steps when files in `acidic/` change,
 `TYPST_IGNORE_SYSTEM_FONTS`, so that Typst only uses its built-in fonts,
 and `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR`, so that uv keeps its files in `.venv`.
 
@@ -160,18 +163,17 @@ and then start the tunnel from that terminal, so it inherits the environment var
 
 ### Running the workflows
 
-After the environment has been created,
-you can run or submit the script `job.sh` in `1_dataset/`, `2_validation/`, or `3_zenodo/`.
-For example:
+After the environment has been created, there are two ways to regenerate the data:
 
-```bash
-cd 1_dataset/
-sbatch job.sh
-```
+1. On an HPC, you can submit the `job.sh` script:
 
-The job scripts load the `acid` module, so they require LMod.
-Alternatively, you can activate the environment yourself
-and run `sb` or `stepup build` in one of these directories.
+   ```bash
+   sbatch job.sh
+   ```
+
+   This job script loads the `acid` module with LMod.
+
+1. On a local machine, you can activate the environment yourself and run `sb` or `stepup build`.
 
 ### Updating the software environment
 
@@ -249,11 +251,10 @@ to make a new release on GitHub and Zenodo:
   chmod 600 ~/.zenodo-token
   ```
 
-- Upload a draft release to Zenodo by running the following commands:
+- Upload a draft release to Zenodo by running the workflow with the token:
 
   ```bash
-  export STEPUP_DATA_ZENODO_TOKEN=$(< ~/.zenodo-token)
-  (cd 3_zenodo/; sbatch job.sh)
+  sbatch job.sh ~/.zenodo-token
   ```
 
 - Visit the draft dataset page on [Zenodo](https://zenodo.org/).
@@ -262,20 +263,14 @@ to make a new release on GitHub and Zenodo:
 
 - Commit all changes to Git and run `git tag` with the new version number.
 
-- Recompile `overview.pdf` and `validation.pdf` so they include the Git hash in the frontmatter:
+- Rerun the workflow to ensure that the frontmatter of `overview.pdf` and `validation.pdf`
+  is updated with the final Git hash:
 
   ```bash
-  (cd 1_dataset/; sbatch job.sh)
-  # Wait for the dataset job to complete.
-  (cd 2_validation/; sbatch job.sh)
+  sbatch job.sh ~/.zenodo-token
   ```
 
-- Sync your local data one last time with Zenodo:
-
-  ```bash
-  export STEPUP_DATA_ZENODO_TOKEN=$(< ~/.zenodo-token)
-  (cd 3_zenodo/; sbatch job.sh)
-  ```
+  This also uploads the updated PDFs to Zenodo.
 
 - Log in to [Zenodo](https://zenodo.org/), go to your draft release,
   check that all files have been uploaded correctly, and publish the release.

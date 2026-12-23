@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0 OR LGPL-3.0-or-later
 """Extract the example local settings from 1_dataset/README.md.
 
-This writes the (only) JSON code block of the README to 1_dataset/local-settings.json,
+This writes the (only) JSON code block of the README to local-settings.json,
 so the lightrun workflow tests the settings exactly as they are documented.
 Run this script from the root of the repository.
 """
@@ -19,7 +19,7 @@ def main():
     if len(blocks) != 1:
         raise ValueError(f"Expected exactly one JSON block in the README, found {len(blocks)}.")
     json.loads(blocks[0])  # Fail early if the block is not valid JSON.
-    Path("1_dataset/local-settings.json").write_text(blocks[0])
+    Path("local-settings.json").write_text(blocks[0])
 
 
 if __name__ == "__main__":

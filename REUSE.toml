@@ -5,7 +5,7 @@ version = 1
 
 [[annotations]]
 path = [
-    "1_dataset/settings.json",
+    "settings.json",
     "3_zenodo/.zenodo-record-id.txt",
 ]
 SPDX-FileCopyrightText = "2026 ACID Contributors <https://doi.org/10.5281/zenodo.15722902>"
