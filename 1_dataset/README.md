@@ -20,13 +20,13 @@ To facilitate such local development, you can create a file `local-settings.json
 in the top-level directory, next to `settings.json`.
 Unlike `settings.json`, which is part of the Git repository, `local-settings.json` is ignored by Git.
 If `local-settings.json` is present,
-the workflow `plan.py` copies it to `output/settings.json`,
+the top-level `plan.py` copies it to `1_dataset/output/settings.json`,
 instead of using the official `settings.json`.
 
 The consistency between `settings.json` and `1_dataset/output/settings.json`
 is used throughout the repository to check if the settings match the official ones.
 The PDFs will contain a warning in the footer when using local settings,
-and the `3_zenodo` workflow fails with an error if the `STEPUP_DATA_ZENODO_TOKEN` is set.
+and the workflow fails with an error if the `STEPUP_DATA_ZENODO_TOKEN` is set.
 
 For example, with the following settings, the workflow takes a few minutes to complete.
 The `kernels` are copied unchanged from `settings.json`,

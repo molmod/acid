@@ -98,7 +98,7 @@ It is developed specifically for the ACID dataset but it can also be installed s
 As of ACID 2, the full dataset is stored on Zenodo.
 You can regenerate it from scratch, if you prefer not to download the pre-generated version, by following the instructions below.
 
-The workflows in this repository can be executed on a compute cluster
+The workflow in this repository can be executed on a compute cluster
 that supports [SLURM](https://slurm.schedmd.com/) job scheduling,
 or on a local machine with sufficient resources.
 All results on Zenodo were generated on an `x86_64` Linux system, the Tier2 VSC compute cluster Donphan.
@@ -163,7 +163,7 @@ and then start the tunnel from that terminal, so it inherits the environment var
 
 ### Running the workflows
 
-After the environment has been created, there two ways to regenerate the data:
+After the environment has been created, there are two ways to regenerate the data:
 
 1. On an HPC, you can submit the `job.sh` script:
 

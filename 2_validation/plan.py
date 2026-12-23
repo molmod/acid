@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0 OR LGPL-3.0-or-later
 """Definition of the StepUp workflow to validate the ACID dataset.
 
-See README.md for instructions on how to run this workflow.
+See the top-level README.md for instructions on how to run this workflow.
 """
 
 from stepup.core.api import loadns, run, shq, static
