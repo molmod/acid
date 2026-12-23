@@ -14,10 +14,10 @@ from pathlib import Path
 
 
 def main():
-    readme = Path("CONTRIBUTING.md").read_text()
-    blocks = re.findall(r"^```json\n(.*?)^```$", readme, flags=re.DOTALL | re.MULTILINE)
+    contributing = Path("CONTRIBUTING.md").read_text()
+    blocks = re.findall(r"^```json\n(.*?)^```$", contributing, flags=re.DOTALL | re.MULTILINE)
     if len(blocks) != 1:
-        raise ValueError(f"Expected 1 JSON block in the CONTRIBUTING.md, found {len(blocks)}.")
+        raise ValueError(f"Expected 1 JSON block in CONTRIBUTING.md, found {len(blocks)}.")
     json.loads(blocks[0])  # Fail early if the block is not valid JSON.
     Path("local-settings.json").write_text(blocks[0])
 
