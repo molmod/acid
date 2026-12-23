@@ -46,7 +46,7 @@ jobs:
         timeout-minutes: 3
         with:
           persist-credentials: false
-          # The workflows describe the version with "git log", which needs the tags and the history.
+          # The workflow describes the version with "git log", which needs the tags and the history.
           fetch-depth: 0
       - name: Set up the software environment
         timeout-minutes: 10
