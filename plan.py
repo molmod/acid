@@ -6,15 +6,9 @@ from stepup.core.api import plan, run, static
 
 # Write Git information to text file for inclusion in documents.
 run(
-    "git describe --tags --match 'v*' > git-version.txt",
+    "git log -n1 --pretty='%(describe:tags,match=v*) (%cs %h)' > git-version.txt",
     shell=True,
     out="git-version.txt",
-    recheck=True,
-)
-run(
-    "git log -n1 --pretty='format:(%cs %h)' > git-date.txt",
-    shell=True,
-    out="git-date.txt",
     recheck=True,
 )
 

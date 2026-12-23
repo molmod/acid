@@ -51,7 +51,7 @@
 
   ✶E-mail: #link("mailto:toon.verstraelen@ugent.be", "toon.verstraelen@ugent.be")
 
-  Version #read("../git-version.txt").trim() #read("../git-date.txt").trim()
+  Version #read("../git-version.txt").trim()
 ]
 
 = Summary
