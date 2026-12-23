@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 ACID Contributors <https://doi.org/10.5281/zenodo.15722902>
 # SPDX-License-Identifier: CC-BY-SA-4.0
 
-# Run a light version of the three StepUp workflows (1_dataset, 2_validation and 3_zenodo),
+# Run a light version of the StepUp workflow,
 # using the reduced settings described in 1_dataset/README.md.
 # Windows is not supported, so only Linux and macOS are used here.
 
@@ -21,6 +21,7 @@ on:
       - LICENSES/**
       - .gitattributes
       - matplotlibrc
+      - plan.py
       - pyproject.toml
       - setup.sh
       - uv.lock
@@ -62,22 +63,8 @@ jobs:
         run: |
           source "$GITHUB_WORKSPACE/.envrc"
           .github/scripts/extract_local_settings.py
-      - name: 1_dataset
-        timeout-minutes: 10
-        working-directory: 1_dataset
-        run: |
-          source "$GITHUB_WORKSPACE/.envrc"
-          stepup build
-      - name: 2_validation
-        timeout-minutes: 10
-        working-directory: 2_validation
-        run: |
-          source "$GITHUB_WORKSPACE/.envrc"
-          stepup build
-      - name: 3_zenodo
-        timeout-minutes: 5
-        working-directory: 3_zenodo
-        # STEPUP_DATA_ZENODO_TOKEN is not set, so nothing is uploaded to Zenodo.
+      - name: Run the workflow
+        timeout-minutes: 20
         run: |
           source "$GITHUB_WORKSPACE/.envrc"
           stepup build

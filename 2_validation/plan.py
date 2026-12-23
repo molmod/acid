@@ -6,47 +6,20 @@
 See README.md for instructions on how to run this workflow.
 """
 
-from path import Path
 from stepup.core.api import loadns, run, shq, static
 from stepup.report.api import compile_typst
 
-# Write Git information to text file for inclusion in documents.
-run(
-    "git describe --tags --match 'v*' > git-version.txt",
-    shell=True,
-    out="git-version.txt",
-    recheck=True,
-)
-run(
-    "git log -n1 --pretty='format:(%cs %h)' > git-date.txt",
-    shell=True,
-    out="git-date.txt",
-    recheck=True,
-)
-
-
-dataset_path = Path("../1_dataset/")
-dataset_output_path = dataset_path / "output/"
-
-# Declare static files
-static(
-    dataset_path,
-    "../matplotlibrc",
-    "../acidic/",
-    "scripts/",
-    "validation.typ",
-    "references.bib",
-)
+static("scripts/", "validation.typ", "references.bib")
 
 acf_consist_paths = []
 stat_paths = []
 codec_paths = []
-settings_path = dataset_output_path / "settings.json"
-settings = loadns(settings_path, do_amend=True)
+settings_path = "../1_dataset/output/settings.json"
+settings = loadns(settings_path)
 for kernel in settings.kernels:
     paths_inp = [
-        dataset_output_path / f"{kernel}.zip",
-        dataset_output_path / "codec.zip",
+        f"../1_dataset/output/{kernel}.zip",
+        "../1_dataset/output/codec.zip",
         settings_path,
     ]
     run(
@@ -67,13 +40,13 @@ for kernel in settings.kernels:
     )
     codec_paths.append(f"output/{kernel}_codec.npz")
 
-example_path = dataset_path / "scripts/example_usage.py"
+example_path = "../1_dataset/scripts/example_usage.py"
 run(
-    f"./scripts/run_example.py {example_path} {dataset_output_path}",
+    f"./scripts/run_example.py {example_path} ../1_dataset/output",
     inp=[
         example_path,
-        dataset_output_path / "exp1w.zip",
-        dataset_output_path / "codec.zip",
+        "../1_dataset/output/exp1w.zip",
+        "../1_dataset/output/codec.zip",
     ],
 )
 
@@ -81,7 +54,7 @@ paths_svg_out = ["output/acf_consist.svg", "output/codec.svg"]
 run(
     f"./scripts/plot.py ../matplotlibrc --acf_consist {shq(acf_consist_paths)} "
     f"--codec {shq(codec_paths)} -- {shq(paths_svg_out)}",
-    inp=["../matplotlibrc", *acf_consist_paths, *stat_paths, *codec_paths],
+    inp=["../matplotlibrc", *acf_consist_paths, *codec_paths],
     out=paths_svg_out,
 )
 
@@ -94,7 +67,7 @@ run(
 compile_typst(
     "validation.typ",
     sys_input_paths={
-        "official_settings": dataset_path / "settings.json",
+        "official_settings": "../1_dataset/settings.json",
         "used_settings": settings_path,
         "stationarity": "output/stationarity.csv",
     },

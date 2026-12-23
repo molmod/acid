@@ -6,29 +6,11 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 # Data Generation
 
 Please see the top-level [`README.md`](../README.md) file
-for information on licenses, citation and setup of the Python Virtual Environment.
+for information on licenses, citation, setup of the Python Virtual Environment,
+and workflow execution.
 
-## Description of the Dataset
-
-A full description is given in the Typst document `overview.typ`,
-of which a compiled PDF (`overview.pdf`) is available as a release artifact of this repository.
-
-## Instructions for Regenerating the Dataset
-
-As of ACID 2, the full dataset is stored on Zenodo.
-You can regenerate it from scratch, if you prefer not to download the pre-generated version, by following the instructions below.
-
-1. Follow the instructions to set up a Python Virtual Environment,
-   as described in the top-level [`README.md`](../README.md) file.
-
-1. After installing the virtual environment,
-   submit (or run) the following job script:
-
-   ```bash
-   sbatch job.sh
-   ```
-
-   This takes about 10 minutes to complete on 8 cores of an Intel(R) Xeon(R) Gold 6240 CPU.
+The Typst document `overview.typ` gives a detailed description of the generated data
+and the compiled PDF (`overview.pdf`) is available as a release artifact of this repository.
 
 ## Testing with a Lighter Version of the Dataset
 
@@ -46,7 +28,7 @@ is used throughout the repository to check if the settings match the official on
 The PDFs will contain a warning in the footer when using local settings,
 and the `3_zenodo` workflow fails with an error if the `STEPUP_DATA_ZENODO_TOKEN` is set.
 
-For example, with the following settings, each workflow takes less than a minute.
+For example, with the following settings, the workflow takes a few minutes to complete.
 The `kernels` are copied unchanged from `settings.json`,
 while `nseqs`, `nsteps` and `nseed` are reduced:
 

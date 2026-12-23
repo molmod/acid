@@ -72,6 +72,7 @@ A major refactoring of the ACID dataset.
   which can be published separately.
   It is installed in editable mode in the software environment,
   so `PYTHONPATH` is no longer set.
+- Merge the three workflows into one with a top-level `plan.py` file.
 
 ### Removed
 

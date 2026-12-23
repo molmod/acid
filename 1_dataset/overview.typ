@@ -51,7 +51,7 @@
 
   ✶E-mail: #link("mailto:toon.verstraelen@ugent.be", "toon.verstraelen@ugent.be")
 
-  Version #read("git-version.txt").trim() #read("git-date.txt").trim()
+  Version #read("../git-version.txt").trim() #read("../git-date.txt").trim()
 ]
 
 = Summary
@@ -591,7 +591,7 @@ $
 All Python scripts required for data generation and analysis are included in the archive.
 These scripts make use of open-source software libraries (see below).
 
-The script `1_dataset/plan.py` defines the workflow to reconstruct the entire dataset from scratch.
+The script `plan.py` defines the workflow to reconstruct the entire dataset from scratch.
 It can be executed with #link("https://reproducible-reporting.github.io/stepup-core/stable/", [StepUp])
 as follows on the command line, starting from the top-level directory:
 
@@ -599,7 +599,6 @@ as follows on the command line, starting from the top-level directory:
 ```bash
 ./setup.sh
 ./shell.sh
-cd 1_dataset/
 stepup build -j 8
 ```
 ]

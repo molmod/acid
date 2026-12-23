@@ -5,9 +5,15 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --time=2:00:00
+#SBATCH --time=12:00:00
 #SBATCH --mem=20G
 
-module use ../.venv/modules
+# Optional argument: file with the Zenodo token, to upload a draft release.
+if [[ -n "$1" ]]; then
+  STEPUP_DATA_ZENODO_TOKEN=$(< "$1") || exit 1
+  export STEPUP_DATA_ZENODO_TOKEN
+fi
+
+module use .venv/modules
 module load acid
 time stepup build -j ${SLURM_CPUS_PER_TASK}

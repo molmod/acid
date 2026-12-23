@@ -66,9 +66,6 @@ tar -xf $TYPST_ARCHIVE -C .venv/bin --strip-components=1 $TYPST_NAME/typst
 rm $TYPST_ARCHIVE
 
 # Create the shell.sh script
-# The workflows are located in subdirectories of the project root.
-# STEPUP_PATH_FILTER makes StepUp track files in the project root
-# (e.g. the editable install of acidic/), except for the virtual environment.
 # TYPST_IGNORE_SYSTEM_FONTS makes Typst use only its built-in fonts,
 # so the documents do not depend on the fonts installed on the system.
 cat > shell.sh << EOF
@@ -76,7 +73,6 @@ cat > shell.sh << EOF
 export PYTHONNOUSERSITE=1
 export PROJECT_ROOT=$PWD
 source $PWD/.venv/bin/activate
-export STEPUP_PATH_FILTER='-../.venv:+../'
 export TYPST_IGNORE_SYSTEM_FONTS=true
 export UV_CACHE_DIR=$UV_CACHE_DIR
 export UV_PYTHON_INSTALL_DIR=$UV_PYTHON_INSTALL_DIR
@@ -93,7 +89,6 @@ local project_root = "$PWD"
 setenv("PYTHONNOUSERSITE", "1")
 setenv("PROJECT_ROOT", project_root)
 local venv = project_root .. "/.venv"
-setenv("STEPUP_PATH_FILTER", "-../.venv:+../")
 setenv("TYPST_IGNORE_SYSTEM_FONTS", "true")
 setenv("VIRTUAL_ENV", venv)
 setenv("UV_CACHE_DIR", venv .. "/cache")
