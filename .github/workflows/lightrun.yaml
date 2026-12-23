@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Run a light version of the StepUp workflow,
-# using the reduced settings described in 1_dataset/README.md.
+# using the reduced settings described in the repository's documentation.
 # Windows is not supported, so only Linux and macOS are used here.
 
 name: lightrun
@@ -19,6 +19,7 @@ on:
       - 3_zenodo/**
       - acidic/**
       - LICENSES/**
+      - CONTRIBUTING.md
       - .gitattributes
       - matplotlibrc
       - plan.py
@@ -59,8 +60,7 @@ jobs:
       # The .envrc file contains absolute paths, so it can be sourced from any directory.
       - name: Use light settings
         timeout-minutes: 1
-        # Extract the example from 1_dataset/README.md, so the documented settings are tested.
-        # This assumes that the README contains exactly one JSON code block.
+        # Extract local settings from the repository's documentation.
         run: |
           source "$GITHUB_WORKSPACE/.envrc"
           .github/scripts/extract_local_settings.py

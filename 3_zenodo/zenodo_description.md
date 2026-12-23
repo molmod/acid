@@ -12,7 +12,7 @@ The workflows used for the validation of STACIE, a software package that compute
 along with the corresponding validation results, can be found in the [acid-test Git repository](https://github.com/molmod/acid-test).
 
 The copyright disclaimer and license conditions are specified at the beginning of each file in the `main.zip`,
-or, when the header cannot be edited, in the `RESUSE.toml` file in `main.zip`.
+or, when the header cannot be edited, in the `REUSE.toml` file in `main.zip`.
 The generated time series are licensed under Creative Commons Zero 1.0 Universal License (CC0-1.0).
 
 You should have received a copy of the CC BY-SA 4.0, LGPL-v3+, and CC0-1.0 licenses along with the data set.
